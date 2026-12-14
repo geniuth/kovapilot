@@ -154,6 +154,36 @@ def cluster_lane_change_fields(car_control) -> dict:
     return {}
 
 
+# KOVA kova_sectionavgimpl_1213 (janpoo 12/13 10:05:12 '7.B' KovaLink too; CONTRACT tmp/sectionavgimpl_1213): kovaNavigation.
+# sectionAverage.state as the app reads it. KOVA: 구간 평균 상태 낱말(앱 약속).
+SECTION_STATES = {"ok": "ok", "cannotMeet": "cannot_meet", "startUnknown": "start_unknown", "unknown": "unknown"}
+SECTION_SOURCES = ("car", "comma")
+
+
+def section_average_fields(navigation) -> dict:
+  """sectionAverage (kova_sectionavgimpl_1213): the section zone average from kovaNavigation.sectionAverage while in a zone, {} outside
+  one (the key left out) or when this build has none. -1 / 0 (unknown) as null; applied always false in stage 1. Display only, never
+  raises. KOVA: 구간 안일 때만 보냄(밖이면 키 없음), 모르는 칸은 null."""
+  try:
+    section = navigation.sectionAverage
+    state = str(section.state)
+    if not section.active or state not in SECTION_STATES or not 10 <= section.limitKph <= 200:
+      return {}
+    source = str(section.averageSource)
+
+    def known(value, digits):
+      return round(float(value), digits) if value >= 0 else None
+    return {"sectionAverage": {
+      "limitKph": int(section.limitKph), "targetAverageKph": int(section.targetAverageKph),
+      "averageKph": known(section.averageKph, 1), "averageSource": source if source in SECTION_SOURCES else None,
+      "remainingM": int(round(section.remainingM)) if section.remainingM >= 0 else None,
+      "elapsedS": known(section.elapsedS, 1), "traveledM": known(section.traveledM, 1),
+      "targetKph": int(section.targetKph) if section.targetKph > 0 else None, "state": SECTION_STATES[state],
+      "applied": bool(section.applied)}}
+  except (AttributeError, TypeError, ValueError):
+    return {}
+
+
 class AutoLaneChangeSetting:
   """The saved steering.lane_change_mode value, read at most once a second; None when this build has no such setting."""
 

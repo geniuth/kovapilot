@@ -532,6 +532,17 @@ Telemetry frames also carry, display only:
   without it comes from an older kovapilot or a stale carControl, so the app draws none of it then. Example:
   `"clusterLaneChange": {"leftArrow": true, "rightArrow": false, "leftTargetLane": true, "rightTargetLane": false,
   "leftAvailable": true, "rightAvailable": false}`.
+- `sectionAverage` (kova_sectionavgimpl_1213, janpoo 2026-12-13 10:05:12 '7.B'): the section enforcement zone average of navcamd
+  `kovaNavigation.sectionAverage` while in a zone (also while a gap is bridged by wheel distance), sent with a `kovaNavigation`
+  under 1 s old; the key is left out outside a zone. `{"limitKph": int, "targetAverageKph": int (limit - 2), "averageKph": number
+  (one decimal, actual speed basis) | null, "averageSource": "car" (0x4B4 / 1.03) | "comma" (counted from a seen start) | null,
+  "remainingM": int | null (the app's), "elapsedS": number | null, "traveledM": number | null (both only from a seen start),
+  "targetKph": int | null (within [limit x 0.8, min(set speed, limit + 20)]), "state": "ok" | "cannot_meet" | "start_unknown" |
+  "unknown", "applied": bool}`. Stage 1 shows it only: `applied` is always false (the car keeps the limit cap). The app's own
+  average fields are recorded in `kovaNavigation` only, not sent. A frame without it comes from an older kovapilot or no zone.
+  Example: `"sectionAverage": {"limitKph": 80, "targetAverageKph": 78, "averageKph": 83.4, "averageSource": "car",
+  "remainingM": 3000, "elapsedS": 120.0, "traveledM": 2000.0, "targetKph": 97, "state": "ok", "applied": false}`.
+  KOVA: 구간 안일 때만 보냄(밖이면 키 없음), 1단계는 보기만(`applied` 늘 false), 앱 평균 칸은 보내지 않음.
 - `drivingModel` (kova_modelname_1202): `{"running": "big" | "local" | "none" | "unknown",
   "displayName": string | null, "nameStatus": "verified" | "unknown"}`, the running model of
   `GET /v1/vehicle-info` (same evidence and name table), worked out at most once a second. A frame

@@ -114,8 +114,8 @@ def test_brake_with_auto_engage_plays_no_sound_but_shows_the_alerts(monkeypatch,
   d = Drive(monkeypatch, tmp_path)
   sounds, texts = d.brake()
   assert sounds == [AudibleAlert.none] * len(sounds)
-  # the always-on steering takeover alert is still shown, only its sound is left out
-  assert "Always-on Steering Active" in texts
+  # KOVA kova_aolalerttext_1214 (janpoo 12/14 08:52 B): the always-on steering takeover shows no alert now (the wheel icon shows it)
+  assert "Always-on Steering Active" not in texts
   assert d.sd.always_lateral.engaged
 
 
@@ -141,8 +141,9 @@ def test_brake_with_auto_engage_off_keeps_both_sounds(monkeypatch, tmp_path):
   d = Drive(monkeypatch, tmp_path, auto_engage=False)
   sounds, texts = d.brake()
   assert sounds[0] == AudibleAlert.disengage
-  assert AudibleAlert.engage in sounds
-  assert "Always-on Steering Active" in texts
+  # KOVA kova_aolalerttext_1214 (janpoo 12/14 08:52 B): the always-on steering takeover plays no engage sound and shows no text now
+  assert AudibleAlert.engage not in sounds
+  assert "Always-on Steering Active" not in texts
 
 
 def test_cancel_button_with_auto_engage_keeps_the_disengage_sound(monkeypatch, tmp_path):

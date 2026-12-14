@@ -1064,13 +1064,9 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
   },
 
   # KOVA always-on lateral: steering assist without openpilot engaged
-  EventName.alwaysLateralEngaged: {
-    ET.PERMANENT: Alert(
-      "Always-on Steering Active",
-      "",
-      AlertStatus.normal, AlertSize.small,
-      Priority.LOW, VisualAlert.none, AudibleAlert.engage, 2.),
-  },
+  # KOVA kova_aolalerttext_1214 (janpoo 12/14 08:46, 08:52 B): no alert when it turns on, no text and no engage sound; the wheel icon shows it
+  # KOVA: 항시 조향 켜짐은 알림 없음(글·'띵' 소리 0) — 스티어링 아이콘이 보여 줌 (janpoo 12/14 08:46 · 08:52 B)
+  EventName.alwaysLateralEngaged: {},
 
   EventName.alwaysLateralDisengaged: {
     ET.PERMANENT: Alert(

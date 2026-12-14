@@ -9,7 +9,7 @@ from openpilot.kovapilot.config.curve_slowdown_settings import applied_curve_slo
 from openpilot.kovapilot.config.parked_setting import fresh_message, parked_and_disengaged, parked_for_settings as parked_for_settings
 from openpilot.kovapilot.gateway.navigation_status import (NAVIGATION_FRESH_NS, AutoLaneChangeSetting,
                                                           auto_lane_change_fields, cluster_lane_change_fields,
-                                                          navigation_fields)
+                                                          navigation_fields, section_average_fields)
 from openpilot.kovapilot.gateway.radar_objects import RadarObjects
 
 
@@ -91,6 +91,8 @@ def road_scene(sm, now_ns, auto_lane_change_setting: int | None = None, radar_ob
     scene.update(_model_fields(sm["modelV2"]))
   if _fresh(sm, now_ns, "kovaNavigation", NAVIGATION_FRESH_NS):
     scene.update(navigation_fields(sm["kovaNavigation"], now_ns))
+    # KOVA kova_sectionavgimpl_1213: the section zone average while in a zone (the key left out otherwise). KOVA: 구간 안일 때만.
+    scene.update(section_average_fields(sm["kovaNavigation"]))
   scene.update(auto_lane_change_fields(sm["modelV2"] if fresh_message(sm, now_ns, "modelV2") else None, car,
                                        auto_lane_change_setting))
   # KOVA kova_lcdisplay_1205: the cluster lane change display (carControl.hudControl), left out without a fresh carControl

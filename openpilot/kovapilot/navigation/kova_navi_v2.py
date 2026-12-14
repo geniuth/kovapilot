@@ -10,11 +10,12 @@ The protocol has no authentication: like UDP 7706, only private peers on the Wi-
 subnet of the comma are accepted (kova_navi_udp.lan_peer). This module is the protocol
 state; the aiohttp server lives in kova_navi_v2_server.py.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+import math
 import secrets
 import threading
 
-from openpilot.kovapilot.navigation.kova_navi_udp import SDI_DEFAULTS, SdiItem, _integer, select_items
+from openpilot.kovapilot.navigation.kova_navi_udp import SDI_DEFAULTS, AppSection, SdiItem, _integer, app_section, app_speed, select_items
 
 
 PORT = 7714
@@ -205,6 +206,26 @@ def sdi_values(speed, road_category: int, off_route: bool) -> dict[str, int]:
   return values
 
 
+def _number(value, maximum: float = 1_000_000.0) -> float | None:
+  """A finite number 0..maximum as sent; None otherwise (KOVA kova_sectionavgimpl_1213)."""
+  if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= maximum:
+    return None
+  return float(value)
+
+
+def section_fields(section: AppSection | None, speed) -> AppSection | None:
+  """KOVA kova_sectionavgimpl_1213 (janpoo 12/13 10:05:12): the section inside it with the v2 speed value's section average_kph,
+  overall_average_kph, remaining_time_sec, progress and sdi block_average_kph, block_time_sec as sent (carrot_navi_api.md lists them
+  without their meaning: recorded only). KOVA: 앱 평균 칸은 뜻 미확인이라 기록만."""
+  if section is None:
+    return None
+  speed = _dict(speed)
+  zone, sdi = _dict(speed.get("section")), _dict(speed.get("sdi"))
+  return replace(section, average_kph=_number(zone.get("average_kph")), overall_average_kph=_number(zone.get("overall_average_kph")),
+                 remaining_time_s=_number(zone.get("remaining_time_sec")), progress=_number(zone.get("progress"), 1.0),
+                 block_average_kph=_number(sdi.get("block_average_kph")), block_time_s=_number(sdi.get("block_time_sec")))
+
+
 @dataclass(frozen=True)
 class Record:
   present: bool
@@ -256,6 +277,10 @@ class Snapshot:
   signal_received_ns: int | None = None
   crossroad_distance_m: int | None = None
   crossroad_received_ns: int | None = None
+  # KOVA kova_sectionavgimpl_1213: the speed item's section inside it (kova_navi_udp.app_section, 50 km) for the zone average only
+  section: AppSection | None = None
+  # KOVA kova_limitexactimpl_1214: the fresh speed item's current_kph as sent (app_speed), recorded only. KOVA: 앱이 본 지금 속도.
+  app_speed_kph: float | None = None
 
 
 def parse_lane(value) -> tuple[int, int]:
@@ -448,10 +473,13 @@ class V2Receiver:
       signal, crossroad = fresh("traffic_signal"), fresh("crossroad")
       signal_m = point_distance(signal.value) if signal is not None and signal.present else None
       crossroad_m = point_distance(crossroad.value) if crossroad is not None and crossroad.present else None
+      values = sdi_values(speed_value, self.road_category, off_route)
       return Snapshot(
         connected=True, app_version=self.app_version, peer=self.peer, last_received_ns=self.last_received_ns,
         speed_sequence=speed.sequence if speed is not None else None,
-        speed_items=tuple(select_items(sdi_values(speed_value, self.road_category, off_route))) if speed else (),
+        speed_items=tuple(select_items(values)) if speed else (),
+        section=section_fields(app_section(values), speed_value) if speed else None,
+        app_speed_kph=app_speed(_dict(speed_value).get("current_kph")),
         speed_received_ns=speed.received_ns if speed is not None else None,
         road_limit_kph=road_limit_kph(speed_value),
         current=parse_guide(current.value) if current is not None and current.present else Guide(),

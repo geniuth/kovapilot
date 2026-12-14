@@ -67,3 +67,26 @@ git push origin <branch>
 - 시스템 `git-lfs` hook이 실행됨: `./lfs.py install` 후 `git config --get filter.lfs.process`와 `.git/hooks/pre-push`를 확인한다.
 
 실제 업로드는 버킷과 인증 정보가 준비된 경우에만 수행한다.
+
+## Big model (eGPU): one NaN frame held / 큰 모델 NaN 한 장 참기 (kova_bigmodelnan_1213)
+
+When the big (eGPU) model gives a frame whose outputs are not finite, modeld no longer switches to the small model at once
+(`openpilot/kovapilot/models/output_hold.py`). After every good frame the model's memory (the image, desire and feature queues,
+about 9.9 MiB) is copied into buffers of its own on the eGPU, queued behind the frame with no wait, together with the host desire
+record. A NaN frame is left out (no modelV2 for 50 ms) and the memory goes back to the last good frame, the big model going on,
+when the frame before was good, the last good frame is at most 100 ms old, the copy is finite, the rollback works and no NaN was
+held in the last 60 s of this ignition; otherwise, and for every other error (USB error word, timeouts), the small model takes
+over as before ('Big Model Failed', 3 s). Each held or switched NaN frame leaves one `kova_bigmodelnan held|switch {...}` line in
+the qlog (errorLogMessage: NaN/inf counts, the first 8 bad output places and their slice names, broken memory counts, the last
+eGPU temperature/power and its age, whether the SMU was read in that frame, the run time, the USB error word, the reasons).
+`chestnutGpuState` (eGPU temperature, power, clock, usage, fan; read from the SMU every 10 s, sent at 10 Hz) is now kept in
+the rlog (not the qlog). loggerd takes the service table from the build, so the comma logs it after its next build.
+
+큰 모델(eGPU)이 한 장 NaN(또는 무한대)을 내면 바로 작은 모델로 바꾸지 않는다. 정상 장마다 모델 기억칸(영상·desire·특징 대기열,
+약 9.9 MiB)을 eGPU 안 여분 버퍼에 복사해 두고(장치 큐에 넣기만, 기다림 0) 호스트 desire 기록도 저장한다. NaN 장은 ⓐ 앞 장 정상
+ⓑ 직전 정상 100 ms 안 ⓒ 저장본 유한 ⓓ 되돌리기 성공 ⓔ 이 시동에서 앞서 참은 NaN 뒤 60초 지남이 다 맞으면 안 보내고(50 ms 한 장 빠짐)
+기억칸을 되돌려 큰 모델을 계속 쓴다. 하나라도 안 맞거나 NaN 아닌 오류(USB 오류 칸·시간 초과)면 지금처럼 작은 모델('Big Model Failed',
+3초 뒤 꺼짐). 참을 때·바꿀 때마다 qlog(errorLogMessage)에 `kova_bigmodelnan held|switch {...}` 한 줄(NaN·무한대 개수, 처음 깨진 자리 8개와
+출력 칸 이름, 기억칸 깨짐 개수, eGPU 온도·전력 마지막 값과 몇 초 전인지, 그 장에 SMU 읽기를 했는지, 실행 ms, USB 오류 칸, 까닭). eGPU
+온도·전력(`chestnutGpuState`, SMU 10초마다 읽고 10 Hz 보냄)은 이제 rlog 에 남는다(qlog 에는 없음). loggerd 는 빌드 때의 서비스 표를
+쓰므로 콤마에서 다음 빌드 뒤부터 기록된다.

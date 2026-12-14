@@ -111,7 +111,7 @@ def test_number_changes_after_half_a_second_reason_at_once(CP):
   cap = lambda kph: {"camera_speed_cap": kph * K, "camera_eligible": True}  # noqa: E731
   rows = shown(CP, [cap(30)] * 5 + [cap(33)] * 12)
   assert rows[5:14] == [(30, ld.CAMERA)] * 9 and rows[14] == (33, ld.CAMERA)  # 10 frames = 0.5 s
-  assert shown(CP, [cap(30)] * 5 + [cap(31)] * 30)[-1] == (30, ld.CAMERA)  # 1 km/h off: kept
+  assert shown(CP, [cap(30)] * 5 + [cap(31)] * 30)[-1] == (31, ld.CAMERA)  # 1 km/h off staying 0.5 s: exact (kova_limitexactimpl_1214 ④ B)
   assert set(shown(CP, ([cap(30)] * 5 + [cap(33)] * 5) * 6)) == {(30, ld.CAMERA)}  # back and forth every 0.25 s: no flicker
   rows = shown(CP, [CAMERA] * 5 + [CAMERA | BUMP] * 3)
   assert rows[4] == (30, ld.CAMERA) and rows[5] == (20, ld.BUMP)  # another reason: at once

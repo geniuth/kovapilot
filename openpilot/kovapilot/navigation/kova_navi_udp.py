@@ -37,6 +37,11 @@ REAR_CAMERA_HOLD_M = 100.0
 MIN_LIMIT_KPH = 10
 MAX_LIMIT_KPH = 200
 MAX_DISTANCE_M = 5000
+# KOVA kova_sectionavgimpl_1213 (janpoo 12/13 10:05:12 '6.A'): a section the app reports inside it up to 50 km before its end, for the
+# zone average (navigation/section_average.py); from kova_sectionfix_1214 (janpoo 12/14 00:05:17 'a. A') its section event too
+# (select_items: the limit cap from the zone's start). Every other item keeps MAX_DISTANCE_M.
+# KOVA: 앱 구간(블록 2·3)은 남은 50 km 까지 평균 셈과 구간 이벤트(구간 시작부터 상한, kova_sectionfix_1214) — 다른 항목은 5 km 그대로.
+SECTION_REPORT_MAX_M = 50_000
 MAX_TRACKS = 8
 # A reported item that stops being reported within this distance is followed
 # by wheel distance until it is passed; a farther one is cleared.
@@ -80,6 +85,14 @@ def _integer(value) -> int:
   raise ValueError("not an integer")
 
 
+def app_speed(value) -> float | None:
+  """KOVA kova_limitexactimpl_1214 (janpoo 12/14 00:49:36 '3. 더함'): the app's current speed, km/h as sent (v2 speed current_kph, UDP
+  7706 nPosSpeed), recorded only; None unless a finite number 0-300 (carrot_navi_cereal currentKph). KOVA: 앱이 본 지금 속도(기록만)."""
+  if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value) or not 0 <= value <= 300:
+    return None
+  return float(value)
+
+
 @dataclass(frozen=True)
 class SdiItem:
   kind: str  # camera, rear_camera, section, bump
@@ -88,9 +101,25 @@ class SdiItem:
 
 
 @dataclass(frozen=True)
+class AppSection:
+  """KOVA kova_sectionavgimpl_1213: a section the app reports inside it (app_section): its limit, the remaining m to its end and the
+  v2 average fields as sent (kova_navi_v2.section_fields; recorded only, their meaning unknown). KOVA: 앱 구간(안)·남은 거리·앱 평균 칸(기록만)."""
+  limit_kph: int
+  remaining_m: float
+  average_kph: float | None = None
+  overall_average_kph: float | None = None
+  remaining_time_s: float | None = None
+  progress: float | None = None
+  block_average_kph: float | None = None
+  block_time_s: float | None = None
+
+
+@dataclass(frozen=True)
 class Packet:
   sdi: bool
   items: tuple[SdiItem, ...] = ()
+  section: AppSection | None = None  # KOVA kova_sectionavgimpl_1213: app_section of the SDI fields
+  speed_kph: float | None = None  # KOVA kova_limitexactimpl_1214: nPosSpeed (app_speed)
 
 
 def parse_packet(data: bytes) -> Packet | None:
@@ -111,11 +140,11 @@ def parse_packet(data: bytes) -> Packet | None:
     values = {key: SDI_DEFAULTS[key] if document.get(key) is None else _integer(document[key]) for key in SDI_FIELDS}
   except (ValueError, OverflowError):
     return None
-  return Packet(True, tuple(select_items(values)))
+  return Packet(True, tuple(select_items(values)), app_section(values), app_speed(document.get("nPosSpeed")))
 
 
-def _item(kind: str, speed_kph: float, distance_m: int) -> SdiItem | None:
-  if not MIN_LIMIT_KPH <= speed_kph <= MAX_LIMIT_KPH or not 0 < distance_m <= MAX_DISTANCE_M:
+def _item(kind: str, speed_kph: float, distance_m: int, max_distance_m: int = MAX_DISTANCE_M) -> SdiItem | None:
+  if not MIN_LIMIT_KPH <= speed_kph <= MAX_LIMIT_KPH or not 0 < distance_m <= max_distance_m:
     return None
   return SdiItem(kind, float(speed_kph), float(distance_m))
 
@@ -129,7 +158,9 @@ def select_items(values: dict[str, int]) -> list[SdiItem]:
   sdi_type, limit = values["nSdiType"], values["nSdiSpeedLimit"]
   if limit > 0 and (sdi_type in CAMERA_TYPES or sdi_type in REAR_CAMERA_TYPES or sdi_type == SECTION_TYPE):
     if values["nSdiBlockType"] in SECTION_BLOCK_TYPES:
-      items.append(_item("section", limit, values["nSdiBlockDist"]))
+      # KOVA kova_sectionfix_1214 (janpoo 12/14 00:05:17 'a. A'): inside the zone up to 50 km before its end, the cap from its start.
+      # KOVA: 구간 안·끝(블록 2·3)은 남은 50 km 까지 — 구간 시작부터 상한.
+      items.append(_item("section", limit, values["nSdiBlockDist"], SECTION_REPORT_MAX_M))
     elif sdi_type == SECTION_TYPE:
       items.append(_item("section", limit, values["nSdiDist"]))
     elif sdi_type in REAR_CAMERA_TYPES:
@@ -143,6 +174,19 @@ def select_items(values: dict[str, int]) -> list[SdiItem]:
     elif sdi_type == BUMP_TYPE:
       items.append(_item("bump", BUMP_SPEED_KPH, values["nSdiDist"]))
   return [item for item in items if item is not None]
+
+
+def app_section(values: dict[str, int]) -> AppSection | None:
+  """KOVA kova_sectionavgimpl_1213: the section of select_items inside it (block type 2 inside or 3 end, its block distance) up to
+  SECTION_REPORT_MAX_M before its end, for the zone average; None for no section, its approach (type 4 without such a block) or
+  values out of range. KOVA: 구간 안(블록 2·3)만, 남은 거리 50 km 까지 — 평균 셈에만."""
+  sdi_type, limit, distance = values["nSdiType"], values["nSdiSpeedLimit"], values["nSdiBlockDist"]
+  if not (sdi_type in CAMERA_TYPES or sdi_type in REAR_CAMERA_TYPES or sdi_type == SECTION_TYPE) or \
+     values["nSdiBlockType"] not in SECTION_BLOCK_TYPES:
+    return None
+  if not MIN_LIMIT_KPH <= limit <= MAX_LIMIT_KPH or not 0 < distance <= SECTION_REPORT_MAX_M:
+    return None
+  return AppSection(limit, float(distance))
 
 
 @dataclass
@@ -274,6 +318,8 @@ class KovaNaviApp:
   last_packet_ns: int | None = None
   last_sdi_ns: int | None = None
   remote: tuple[str, int] | None = None
+  section: AppSection | None = None  # KOVA kova_sectionavgimpl_1213: the section of the last SDI packet (app_section)
+  speed_kph: float | None = None  # KOVA kova_limitexactimpl_1214: the last packet's nPosSpeed (app_speed), recorded only
 
   def receive(self, data: bytes, address: tuple[str, int], now_ns: int, odo_m: float,
               network: ipaddress.IPv4Network | None, observe: bool = True) -> str:
@@ -283,9 +329,10 @@ class KovaNaviApp:
     packet = parse_packet(data)
     if packet is None:
       return "rejected_packet"
-    self.last_packet_ns, self.remote = now_ns, address
+    self.last_packet_ns, self.remote, self.speed_kph = now_ns, address, packet.speed_kph
     if packet.sdi and observe:
       self.last_sdi_ns = now_ns
+      self.section = packet.section  # KOVA kova_sectionavgimpl_1213
       self.tracker.observe(packet.items, now_ns, odo_m)
     return "accepted"
 

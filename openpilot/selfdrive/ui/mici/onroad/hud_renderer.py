@@ -11,6 +11,7 @@ from openpilot.selfdrive.ui.mici.onroad.status import STATUS_FADE_RC, lerp_color
 from openpilot.selfdrive.ui.mici.onroad.torque_bar import TorqueBar
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus, ChestnutState
 from openpilot.kovapilot.display.limit_hud import LimitHud, ink  # KOVA kova_limithudimpl_1211: 제한 동안 설정 속도 옆 목표·까닭 · kova_limithudfix_1211
+from openpilot.kovapilot.display.section_hud import SectionHud  # KOVA kova_sectionavgimpl_1213: 구간 평균 한 줄(보기만)
 from openpilot.system.ui.lib.application import gui_app, FontWeight, ASSETS_DIR
 from openpilot.system.ui.lib.multilang import tr
 from openpilot.system.ui.lib.text_measure import measure_text_cached
@@ -143,6 +144,7 @@ class HudRenderer(Widget):
     self._set_speed_alpha = 0.0
     self._chestnut_alpha_filter = FirstOrderFilter(0.0, 0.1, 1 / gui_app.target_fps)
     self._kova_limit = LimitHud()  # KOVA kova_limithudimpl_1211
+    self._kova_section = SectionHud()  # KOVA kova_sectionavgimpl_1213
 
   def set_wheel_critical_icon(self, critical: bool):
     """Set the wheel icon to critical or normal state."""
@@ -199,6 +201,9 @@ class HudRenderer(Widget):
     # not under an alert. KOVA: 제한 동안 설정 속도 옆에 목표·까닭(설정 속도도 같이 보임 — kova_limithudfix_1211 · 알림 밑은 아님).
     if self._can_draw_top_icons:
       self._kova_limit.draw_mici(rect, ui_state)
+      # KOVA kova_sectionavgimpl_1213 (janpoo 12/13 10:05:12 '7.B'): the section zone average right of the limit display's place
+      # (kova_sectionfix_1214, janpoo 12/14 00:42:17), the target dim (stage 1 shown only). KOVA: 구간 평균·남은 거리·목표(흐리게) — 제한 표시 자리 오른쪽.
+      self._kova_section.draw_mici(rect, ui_state, self._kova_limit)
 
     self._draw_model_source(rect)
 
@@ -215,7 +220,14 @@ class HudRenderer(Widget):
         text = str(round(self.set_speed * (1.0 if ui_state.is_metric else KM_TO_MILE)))
         boxes = [ink(rect.x + 17, rect.y - 4, measure_text_cached(self._font_display, text, FONT_SIZES.set_speed).x, FONT_SIZES.set_speed),
                  ink(rect.x + 25, rect.y + 109, measure_text_cached(self._font_semi_bold, tr("MAX"), FONT_SIZES.max_speed).x, FONT_SIZES.max_speed)]
-    return boxes + (self._kova_limit.draw_mici(rect, ui_state) if self._can_draw_top_icons else [])
+    # KOVA kova_sectionfix_1214 (janpoo 12/14 00:05:17 'c.A', 00:19:27 'd.A'): the section line too, where _render draws it, its box with
+    # theirs. KOVA: 시계 화면에도 구간 한 줄(운전 화면과 같은 자리) — 그 상자도 줌(겹칠 때만 시계 숨김·길 안내는 그 밑·알림 동안 0).
+    # kova_sectionfix_1214_p2 (janpoo 12/14 05:27:32 'f. 그냥 목표속도 제한 속도가 보일 때 같이 보여주면되'): only in a frame that draws the
+    # set speed number or the limit display, kovaNavigation read every frame. KOVA: 설정 속도 숫자·제한 표시가 그려지는 장에만(ⓕ, 받기는 장마다).
+    if not self._can_draw_top_icons:
+      return boxes
+    boxes += self._kova_limit.draw_mici(rect, ui_state)
+    return boxes + self._kova_section.draw_mici(rect, ui_state, self._kova_limit, bool(boxes))
 
   def render_steering_wheel(self, rect: rl.Rectangle) -> None:
     """Draw the steering wheel centered at the bottom of rect, after render() has updated state."""

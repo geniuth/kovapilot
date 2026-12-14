@@ -21,6 +21,8 @@ from openpilot.kovapilot.config.kova_params_cache import param_stamp
 # KOVA kova_paramstree_1208: the driving personality of the frame for the road limit profile. KOVA: 도로 제한 프로필 = 주행 성향 칸.
 from openpilot.kovapilot.config.personality_weights import received_personality
 from openpilot.kovapilot.longitudinal.curve_slowdown import CurveLimits, MIN_MOVING_SPEED_MPS
+# KOVA kova_limitexactimpl_1214: the set speed's wheel / cluster ratio for the camera and bump caps. KOVA: 카메라·방지턱 상한 = 계기판 기준.
+from openpilot.kovapilot.longitudinal.cluster_speed import set_speed_ratio
 from openpilot.kovapilot.longitudinal.free_accel import TurnAhead
 from openpilot.kovapilot.longitudinal.lane_change_speed import LaneChangeSpeed
 from openpilot.kovapilot.longitudinal.stock_plan import longitudinal_addons  # KOVA kova_teslalongimpl_1210: 테슬라는 우리 종방향 덧붙임 0
@@ -171,6 +173,12 @@ def main():
         except KjException:
           lane_change_speed.receive_radar(None, 0)
       if speed_runtimes:
+        # KOVA kova_limitexactimpl_1214 (janpoo 12/14 00:42:45, 00:49:36 '2. 같이 바꿔'): the speed camera (section) and bump caps on the
+        # set speed's cluster basis (camera_runtime REMEASURE_MPS); the road limit cap as before. KOVA: 카메라·구간·방지턱만 설정 속도 비율.
+        ratio = set_speed_ratio(sm['carState'])
+        for runtime in (camera, bump):
+          if runtime is not None:
+            runtime.cluster_ratio = ratio
         for _ in range(CAMERA_BATCH_LIMIT):
           try:
             event = messaging.recv_one_or_none(camera_events)

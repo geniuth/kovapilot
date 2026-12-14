@@ -35,6 +35,13 @@ ROAD_LIMIT_SOURCE = "road_limit"  # navigation/road_limit.py
 # KOVA: 과속 카메라는 프로필과 상관없이 늦어도 카메라 100 m 앞에서 제한 속도(도로 제한·방지턱은 0 그대로).
 CAMERA_MIN_FINISH_M = 100.0
 BUMP_EVENT_PREFIX = "bump-"  # kova_navi_udp.EventTracker ids are kind-number
+# KOVA kova_limitexactimpl_1214 (janpoo 12/14 00:42:45 '휠 속도 말고 계기판 속도에 맞추면 되겠어', 00:49:36 '2. 같이 바꿔'): plannerd gives the speed
+# camera (section) and bump runtimes the set speed's wheel / cluster ratio (cluster_ratio, cluster_speed.set_speed_ratio; None: as
+# before). An event's target is its limit x the ratio of its first report with one (a ratio moving every frame would start its
+# approach again); once the car is within REMEASURE_MPS of that target the ratio is taken again, once, and that event's cap is
+# trimmed by new / first when that is lower - never raised, its approach goes on.
+# KOVA: 목표 = 제한 × 설정 속도 비율(이벤트마다 처음 받을 때 얼림) · 목표 2 km/h 안에 들면 한 번 다시 재 낮을 때만 그 상한을 줄임(올림 0·다시 시작 0).
+REMEASURE_MPS = 2.0 / 3.6
 
 
 def read_profile(params, key: str) -> int:
@@ -251,6 +258,10 @@ class CameraRuntime:
     self.cap_decel_mps2: float | None = None
     # KOVA kova_limitsync2_1203: the selected cap is a recovery ramp back to the set speed (camera_shadow.Recovery)
     self.cap_recovery = False
+    # KOVA kova_limitexactimpl_1214: the set speed's ratio of this frame and, per event id, [first ratio, trim (None: not taken
+    # again yet), session]
+    self.cluster_ratio: float | None = None
+    self.event_ratios: dict[str, list] = {}
 
   def invalidate(self) -> None:
     self.policy = CameraShadow(self.profile, decel_limit_mps2=self.policy.decel_limit_mps2, jerk_limit_mps3=self.policy.jerk_limit_mps3,
@@ -260,6 +271,7 @@ class CameraRuntime:
     self.motion.clear()
     self.cap_decel_mps2 = None
     self.cap_recovery = False
+    self.event_ratios.clear()
 
   def _record_motion(self, now_ns: int, ego_mps: float) -> None:
     distance_m = 0.0
@@ -303,9 +315,11 @@ class CameraRuntime:
       if self.kind is not None and camera_event_kind(str(item.source), str(item.eventId)) != self.kind:
         continue
       try:
+        # KOVA kova_limitexactimpl_1214: the target x the ratio of the event's first report with one (1.0 until then: as before)
+        target_mps = item.targetMps * self._first_ratio(str(item.eventId), str(item.session), str(item.state))
         sample = CameraInput(item.source, item.session, item.eventId, item.sequence, item.observedMonoTime,
                              event.logMonoTime, str(item.state), bool(item.roadMatch and item.verifiedSinglePoint),
-                             item.distanceM, item.targetMps)
+                             item.distanceM, target_mps)
       except (ValueError, TypeError, OverflowError):
         self.invalidate()
         return
@@ -315,6 +329,36 @@ class CameraRuntime:
         self.invalidate()
         self.saturated = True
         return
+
+  def _first_ratio(self, event_id: str, session: str, state: str) -> float:
+    """KOVA kova_limitexactimpl_1214: the ratio a present event's target takes - the one of its first report with a ratio, 1.0
+    until then; a cleared or passed event's goes."""
+    if state != "present":
+      self.event_ratios.pop(event_id, None)
+      return 1.0
+    entry = self.event_ratios.get(event_id)
+    if entry is None or entry[2] != session:
+      self.event_ratios.pop(event_id, None)
+      if self.cluster_ratio is None:
+        return 1.0
+      entry = self.event_ratios[event_id] = [self.cluster_ratio, None, session]
+    return entry[0]
+
+  def _take_ratio_again(self, ego_mps: float) -> None:
+    """KOVA kova_limitexactimpl_1214: once per event, the car within REMEASURE_MPS of its target: the trim new / first ratio,
+    at most 1."""
+    if self.cluster_ratio is None:
+      return
+    for event_id, plan in self.policy.approaches.items():
+      entry = self.event_ratios.get(event_id)
+      if entry is not None and entry[1] is None and abs(ego_mps - plan.target_mps) <= REMEASURE_MPS:
+        entry[1] = min(1.0, self.cluster_ratio / entry[0])
+
+  def _trim(self, cap_mps: float) -> float:
+    """KOVA kova_limitexactimpl_1214: the trim of the event giving this approach or hold cap (the lowest when several give it)."""
+    trims = [self.event_ratios[event_id][1] for event_id, plan in self.policy.approaches.items()
+             if plan.last_cap_mps == cap_mps and self.event_ratios.get(event_id, (None, None))[1] is not None]
+    return min(trims, default=1.0)
 
   def speed_cap(self, now_ns: int, ego_mps: float, cruise_mps: float | None) -> float | None:
     self.cap_decel_mps2 = None
@@ -326,6 +370,7 @@ class CameraRuntime:
       return None
     self._record_motion(now_ns, ego_mps)
     report = self.policy.observe(now_ns, ego_mps, cruise_mps, None, traveled_since=self._traveled_since)
+    self._take_ratio_again(ego_mps)
     selected = report["selected_candidate"]
     if selected is None:
       return None
@@ -334,4 +379,5 @@ class CameraRuntime:
       # KOVA kova_camdecelfix_1207: the deceleration that approach was planned with (a hurried one plans more than its source's)
       self.cap_decel_mps2 = self.policy.approach_decel(source, selected["speed_mps"])
     self.cap_recovery = candidate == "camera_recovery"
-    return selected["speed_mps"]
+    # KOVA kova_limitexactimpl_1214: an approach or hold cap with its event's trim (recovery ramps as they are)
+    return selected["speed_mps"] * (self._trim(selected["speed_mps"]) if candidate == "camera" else 1.0)

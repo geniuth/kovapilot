@@ -48,6 +48,8 @@ from openpilot.selfdrive.modeld.constants import ModelConstants, Plan
 from openpilot.selfdrive.modeld.helpers import MODELS_DIR, chestnut_present, chestnut_compiled, modeld_pkl_path, load_oob, wait_for_chestnut
 from openpilot.selfdrive.modeld.helpers import BigModelMismatch, check_big_model_file, selected_big_sha
 from openpilot.kovapilot.vehicle.model_provenance import BIG, LOCAL, ModelProvenance
+# KOVA kova_bigmodelnan_1213: one NaN frame of the big model is held (kovapilot/models/output_hold.py) / 큰 모델 NaN 한 장 참기
+from openpilot.kovapilot.models.output_hold import OutputHold, StateBackup
 
 SEND_RAW_PRED = os.getenv('SEND_RAW_PRED')
 
@@ -227,6 +229,8 @@ class ModelState:
       after_enqueue()
     model_output = self.copy_outputs().numpy()[0]
     if self.chestnut and not np.all(np.isfinite(model_output)):
+      # KOVA kova_bigmodelnan_1213: the bad output for OutputHold (its counts, first bad places) / NaN 출력을 참기 쪽에 넘김
+      self.kova_nonfinite = model_output
       raise RuntimeError("model output not finite")
     outputs_dict = self.parser.parse_outputs(self.slice_outputs(model_output, self.output_slices))
 
@@ -309,6 +313,9 @@ def main(demo=False):
         check_big_model_file(modeld_pkl_path(True), big_sha)
         m = ModelState(cam_w, cam_h, True)
         m.warmup()
+        # KOVA kova_bigmodelnan_1213: a copy of its memory on the eGPU for a held NaN frame, made here, off the frame loop;
+        # never raises (None: a NaN frame switches as before) / 기억칸 여분 버퍼(eGPU 안), 못 만들면 지금처럼 바꿈
+        m.kova_hold_backup = StateBackup.build(m)
         big_model = m
       except BigModelMismatch:
         big_failure = "sha_mismatch"
@@ -355,6 +362,10 @@ def main(demo=False):
   publish_state = PublishState()
   params = Params()
   chestnut_state = ChestnutGpuState(pm, model.chestnut) if CHESTNUT else None
+  # KOVA kova_bigmodelnan_1213: the hold rule of this modeld (this ignition), noting the SMU reads for its log line
+  # 이 시동의 참기 규칙 · SMU 읽은 때 기록(진단 글)
+  hold = OutputHold()
+  hold.watch(chestnut_state)
 
   # setup filter to track dropped frames
   frame_dropped_filter = FirstOrderFilter(0., 10., 1. / ModelConstants.MODEL_RUN_FREQ)
@@ -474,7 +485,9 @@ def main(demo=False):
     try:
       send_chestnut = (chestnut_state is not None and
                        run_count % round(ModelConstants.MODEL_RUN_FREQ / SERVICE_LIST['chestnutGpuState'].frequency) == 0)
-      model_output = model.run(bufs, transforms, inputs, chestnut_state.send if send_chestnut else None)
+      # KOVA kova_bigmodelnan_1213: through OutputHold - a held NaN frame of the big model comes back None (not sent), every
+      # other error raises as before / 참은 NaN 장은 None(안 보냄), 다른 오류는 그대로 작은 모델로
+      model_output = hold.run(model, bufs, transforms, inputs, chestnut_state.send if send_chestnut else None)
     except Exception:
       if not model.chestnut:
         raise

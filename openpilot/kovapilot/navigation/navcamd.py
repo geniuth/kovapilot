@@ -39,6 +39,8 @@ from openpilot.kovapilot.navigation.vehicle_navi import (ALT_NAVI_ADDRS, NAVI_PO
 # The stock navigation events ahead for the NAV icon (kova_navfix_1210).
 # KOVA kova_navfix_1210 (janpoo 12/10 13:11 '신호가 들어올 때마다 타이머 갱신', 13:25 A 120초, 13:30 '앱은 따로'): 순정 앞길 사건(NAV 표시만).
 from openpilot.kovapilot.navigation.vehicle_navi import NAVI_PROFILE_ADDRS, STOCK_PROFILE_HOLD_NS, decode_navi_profile, navi_profile_event
+# KOVA kova_sectionavgimpl_1213 (janpoo 12/13 10:05:12 '1. A 2.B 3. B 4.A 5.A 6.A 7.B'): the section zone average, stage 1 shown only.
+from openpilot.kovapilot.navigation.section_average import SectionAverage
 
 
 LOOP_S = 0.05
@@ -123,6 +125,10 @@ class NavCamera:
     # KOVA kova_limitsync_1203: the road limit of the last step (road_limit_choice), on every drive: the road speed limit
     # profile below and the road speed limit sync in card (kovaNavigation.selectedRoadLimitKph) follow the same value
     self.road_limit_kph: float | None = None
+    # KOVA kova_sectionavgimpl_1213: the section zone average on every drive, recorded in kovaNavigation only (no event, no control);
+    # the set speed (carState.vCruiseCluster) bounds its target. KOVA: 구간 평균 — 주행마다 셈·기록만(이벤트·제어 0).
+    self.section_average = SectionAverage()
+    self.set_speed_kph: float | None = None
 
   def update_speed(self, now_ns: int, v_ego: float) -> None:
     if not 0.0 <= v_ego < 100.0:
@@ -204,6 +210,7 @@ class NavCamera:
     self.vehicle_valid = self.vehicle_valid or (self.profile_event_ns is not None and
                                                 0 <= now_ns - self.profile_event_ns <= STOCK_PROFILE_HOLD_NS)
     self.road_limit_kph = road_limit_choice(self.v2_live, snapshot.road_limit_kph, connected, warning)
+    section_limit = warning.limit_kph if warning is not None else None  # KOVA kova_sectionavgimpl_1213: 0x4A3, any profile
     if not self.vehicle_cameras:
       warning = None
     # carrot uses the stock warning only while no navigation app is connected.
@@ -212,6 +219,9 @@ class NavCamera:
     # The stock section zone while the app reports no section; cameras, bumps and road limits stay as they are.
     # KOVA kova_stocksectfix_1208 (janpoo 12/08 07:06:59·07:19:42): 앱 구간이 없을 때만 순정 구간, 카메라·방지턱·도로 제한은 그대로.
     events += self.section_step(now_ns, events, warning)
+    # KOVA kova_sectionavgimpl_1213: counted after the events, which it does not change. KOVA: 이벤트 뒤에 셈만(이벤트 손 0).
+    self.section_average.update(now_ns, self.odo_m, self.zone_average(now_ns), section_limit, self.app_section(now_ns),
+                                self.set_speed_kph)
     if self.road_limit is not None:
       road_limit = road_limit_choice(self.v2_live, snapshot.road_limit_kph, connected, warning)
       ego_mps = self.last_speed[1] if self.last_speed is not None else 0.0
@@ -224,14 +234,28 @@ class NavCamera:
     """The stock section zone events of this step (kova_stocksectfix_1208). events: this step's app and stock camera events, an
     app section present there ends the stock zone; warning: this step's 0x4A3 (None: missing, stale or the stock source off)."""
     # KOVA kova_stocksectfix_1208 (janpoo 12/08 07:06:59·07:19:42): 그 걸음에 앱 구간(다가감)이 있으면 순정 구간 끝, 0x4B4 끊김·GV80 꼴은 안 씀.
-    position = self.navi_position
-    zone_average = self.segment_4b9_seen or not self.alt_navi_seen
-    average = position[1] if position is not None and zone_average and 0 <= now_ns - position[0] <= SIGNAL_TIMEOUT_NS else None
+    average = self.zone_average(now_ns)
     source = self.app.tracker.source
     app_section = any(event["source"] == source and event["state"] == "present" and event["eventId"].startswith(APP_SECTION_PREFIX)
                       for event in events)
     self.section.update(average, warning, now_ns, app_section=app_section, is_metric=self.is_metric)
     return self.section.step(now_ns)
+
+  def zone_average(self, now_ns: int) -> int | None:
+    """0x4B4 POS_RANGE_AVG_SPEED within SIGNAL_TIMEOUT_NS on a car where it is the zone average (not GV80-style), else None."""
+    position = self.navi_position
+    zone_average = self.segment_4b9_seen or not self.alt_navi_seen
+    return position[1] if position is not None and zone_average and 0 <= now_ns - position[0] <= SIGNAL_TIMEOUT_NS else None
+
+  def app_section(self, now_ns: int):
+    """KOVA kova_sectionavgimpl_1213: (the app's section inside it or None, its report ns) while the app reports speed items (v2,
+    else the legacy SDI within SDI_TIMEOUT_NS), else None. KOVA: 앱이 알려 주는 동안만 (구간 또는 없음, 받은 시각)."""
+    if self.v2_live:
+      received = self.snapshot.speed_received_ns
+      return (self.snapshot.section, received) if received is not None else None
+    if self.app.connected(now_ns) and self.app.last_sdi_ns is not None and now_ns - self.app.last_sdi_ns <= SDI_TIMEOUT_NS:
+      return self.app.section, self.app.last_sdi_ns
+    return None
 
   def remote(self):
     """Where the 7705 advertisement goes: the app that is sending, else broadcast."""
@@ -251,6 +275,14 @@ class NavCamera:
     limit = valid_limit(self.road_limit_kph)
     if limit is not None:
       state["selectedRoadLimitKph"] = round(limit)  # schema default 0: none; a valid limit is 10-200 (road_limit.valid_limit)
+    # KOVA kova_sectionavgimpl_1213: the section zone average while in a zone (schema default: not active). KOVA: 구간 안일 때만.
+    section = self.section_average.record(now_ns, self.odo_m)
+    if section is not None:
+      state["sectionAverage"] = section
+    # KOVA kova_limitexactimpl_1214 (janpoo 12/14 00:49:36 '3. 더함'): the speed the app reports now, recorded only (schema default -1: none)
+    speed_kph = snapshot.app_speed_kph if self.v2_live else (self.app.speed_kph if legacy else None)
+    if speed_kph is not None:
+      state["appSpeedKph"] = speed_kph
     if not self.v2_live:
       return state
     travelled = self.odo_m - self.guide_anchor[1] if self.guide_anchor is not None else 0.0
@@ -455,6 +487,7 @@ def main():
     sm.update(0)
     if sm.updated["carState"]:
       nav.update_speed(sm.logMonoTime["carState"], sm["carState"].vEgo)
+      nav.set_speed_kph = float(sm["carState"].vCruiseCluster)  # KOVA kova_sectionavgimpl_1213: 구간 목표 위 묶음
     if can_sock is not None:
       for event in messaging.drain_sock(can_sock):
         nav.handle_can(event)

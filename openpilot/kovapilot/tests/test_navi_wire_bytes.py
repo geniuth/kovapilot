@@ -13,6 +13,14 @@ laneVisible @21: three lists and an Int32, one data word and three pointers more
 that change with these inputs, reports/navlanefix_1203/wire_probe.py). The logged bytes are pinned from then on (LOGGED).
 Frames without a lane picture send KovaLink the same bytes as before (laneGuidance is left out).
 KOVA: 차로 그림 칸을 더해 기록 바이트는 메시지마다 32바이트 길어졌다(있던 칸 값은 같음). KovaLink로 나가는 바이트는 그림이 없으면 그대로다.
+
+kova_sectionavgimpl_1213 (janpoo 2026-12-13 11:13:19, decision 1 A) added the section zone average to kovaNavigation on
+purpose (sectionAverage @23: one struct pointer more), so every logged kovaNavigation is another 8 bytes longer (40 bytes
+longer than at 1ad25bb21) and its sha256 changed again; the fields it had read back the same (the KovaLink JSON read back
+from these bytes keeps its pinned sha256, test_kovalink_navigation_bytes_unchanged). The logged bytes are pinned from then
+on (LOGGED). Outside a section zone KovaLink gets the same bytes as before (sectionAverage is left out).
+KOVA: janpoo 12/13 11:13:19 정할 것 1 A(kova_sectionavgimpl_1213) — 구간 평균 칸(포인터 하나)을 더해 기록 바이트는
+메시지마다 8바이트 더 길어졌다(있던 칸 값은 같음). KovaLink로 가는 바이트는 구간 밖이면 그대로다.
 """
 import hashlib
 import json
@@ -38,14 +46,15 @@ BEFORE = {  # sha256 at 1ad25bb21 (capnp_*: the logged bytes until kova_navlanef
   "capnp_none": "2f22b23bf86702ba2a3a7fe1fb0427ac45718c9762ef68278a27eba7e2e1122a",
   "capnp_legacy": "5dfd7e24e46f0480810de50724ef00f882920578c2cc9b7471551fa0d64d2dce",
 }
-# logged kovaNavigation from kova_navlanefix_1203 on: sha256, and the length at 1ad25bb21 (the same bytes at 4104947c1)
+# logged kovaNavigation from kova_sectionavgimpl_1213 on: sha256, and the length at 1ad25bb21 (the same bytes at 4104947c1)
 LOGGED = {
-  "capnp_v2": "a6bafcd2798e1fa30bafc328be9323266bed9d6e2be4e7727446fd310f29218f",
-  "capnp_none": "1b6cd9ceb7b1332109aca503711f9549c1530cc2a1d2abea0ea25d251e105a94",
-  "capnp_legacy": "ab56361ce51c6bf41d8b9fa51995cfa831f7507e7732dbce22f8b8a51d97208d",
+  "capnp_v2": "ffc0ff7fa553b22af804570fb8bc5c658da734dd2fc7f31d3a7e85d36954f052",
+  "capnp_none": "4cdcfb8dc1710026103819c37db263fa287c88a0a31a7c57663f0b4f84948448",
+  "capnp_legacy": "dea8aa4303a5e219cd5b027892911d3422df800d766a977632804f25bc48428a",
 }
 BEFORE_LENGTH = {"capnp_v2": 296, "capnp_none": 96, "capnp_legacy": 96}
 LANE_PICTURE_BYTES = 32  # one data word (laneDistanceM) and three list pointers
+SECTION_AVERAGE_BYTES = 8  # one struct pointer (sectionAverage @23)
 
 
 def sha(data: bytes) -> str:
@@ -110,4 +119,4 @@ def test_logged_kova_navigation_bytes():
   for name, state in states.items():
     data = capnp_bytes(state)
     assert sha(data) == LOGGED[name], name
-    assert len(data) == BEFORE_LENGTH[name] + LANE_PICTURE_BYTES, name
+    assert len(data) == BEFORE_LENGTH[name] + LANE_PICTURE_BYTES + SECTION_AVERAGE_BYTES, name
