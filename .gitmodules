@@ -4,7 +4,7 @@
 [submodule "opendbc"]
   path = opendbc_repo
   url = https://github.com/geniuth/opendbc.git
-  branch = id4-carrot-meb
+  branch = id4-meb
 [submodule "msgq"]
   path = msgq_repo
   url = ../../commaai/msgq.git
