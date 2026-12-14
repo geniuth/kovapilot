@@ -14,6 +14,7 @@ from openpilot.kovapilot.bridges.always_lateral_runtime import steering_requeste
 from openpilot.kovapilot.hud.navigation import navigation_active
 from openpilot.kovapilot.hud.lane_change_display import lane_change_display
 from openpilot.kovapilot.hud.lane_display import LaneLineDisplay, lka_icon_lines_seen
+from openpilot.kovapilot.hud.vw_meb_cluster import cluster_fields, vw_meb_cluster_enabled
 from openpilot.kovapilot.lateral.lane_centering import CenteringIcon
 from openpilot.kovapilot.lateral.lane_departure_haptic import LaneDepartureHaptic
 from openpilot.kovapilot.longitudinal.standstill_hold import StandstillHold, cut_in_speed, hold_available, hold_inputs
@@ -55,6 +56,8 @@ class Controls:
     self.lane_centering_icon = CenteringIcon()
     # KOVA kova_ldwvib_1209: the lane departure haptic judgement, only with its flag in this start's CarParams. KOVA: 차선 이탈 진동
     self.lane_departure_haptic = LaneDepartureHaptic(self.CP)
+    # KOVA VW MEB cluster (carrotpilot port): the speed sign, navigation events and lead distance on the ID.4 cluster
+    self.vw_meb_cluster = vw_meb_cluster_enabled(self.CP)
 
     self.steer_limited_by_safety = False
     self.curvature = 0.0
@@ -248,6 +251,12 @@ class Controls:
     lane_departure_haptic = getattr(self, "lane_departure_haptic", None)
     if lane_departure_haptic is not None and lane_departure_haptic.enabled:
       hudControl.leftLaneDepart, hudControl.rightLaneDepart = lane_departure_haptic.update(CS, CC, model)
+
+    # KOVA VW MEB cluster (carrotpilot port, kovapilot/hud/vw_meb_cluster.py): read only, opendbc draws it in ACC_19
+    if getattr(self, "vw_meb_cluster", False):
+      (hudControl.leadDistance, hudControl.naviSpeedLimit, hudControl.naviEventType, hudControl.naviEventSpeed,
+       hudControl.leadLimiting) = cluster_fields(self.sm['longitudinalPlan'], self.sm['radarState'], self.sm['kovaNavigation'],
+                                                 self.sm.logMonoTime['kovaNavigation'], self.sm.logMonoTime['carState'], model)
 
     # KOVA kova_takectlfix_1201: the Hyundai angle carcontroller smooths the request at low speed before its limits, so
     # the sent angle is compared with the smoothed request; the smoothing delay alone is not limited by safety (7bf
