@@ -74,8 +74,13 @@ def _guarded(predicate, cp) -> bool | None:
 
 
 def blind_spot_monitor(cp) -> bool:
-  from openpilot.kovapilot.lateral.auto_lane_change import auto_lane_change_supported
-  return auto_lane_change_supported(cp)  # AutoLaneChange.supported (modeld)
+  from openpilot.kovapilot.lateral.auto_lane_change import auto_lane_change_supported, tesla_auto_lane_change_supported
+  # KOVA kova_teslasettingsimpl_1212 2부 (janpoo 12/12 14:17:39): + the Tesla HW4.5, its 'Automatic' (2) shows (modeld judges it in 2 only;
+  # until 2부c)
+  # KOVA kova_teslasettingsimpl_1212 2부c (janpoo 12/12 17:07:04 'A', 글 1581220832192110684): modeld judges it in 1 and 2 (shows as before)
+  # KOVA 2부c: modeld 는 '조향 개입 시'·'자동' 모두 판단(이 조건·보이는 값 그대로)
+  # KOVA 2부: 테슬라 HW4.5 도 → 차선 변경 '자동' 값 보임(원터치 둘은 다른 조건으로 그대로 지원 안 함)
+  return auto_lane_change_supported(cp) or tesla_auto_lane_change_supported(cp)  # AutoLaneChange.supported / tesla_bsm (modeld)
 
 
 def blinker_output(cp) -> bool:
@@ -199,6 +204,13 @@ def condition_states(facts: CarFacts | None, *, release_branch: bool, longitudin
   # takes the comma target only (Tesla) the openpilot longitudinal state. KOVA: 현대 = 옛 값 그대로, 테슬라 = 콤마 종방향 켬이면 됨.
   road_limit_sync = (longitudinal if pcm_cruise and facts is not None and facts.road_limit_target
                      else openpilot_speed_owner)
+  # KOVA kova_teslasettingsimpl_1212 (janpoo 12/12 12:28:02 '3.메시지는 바꾸고 테슬라에 적용은 하지마', 14:17:39 승인 1581178197377159190):
+  # the cruise accelerator sync (cruise.accelerator_sync, the one setting of openpilotCruiseSpeedOwner) does not run on a car that takes
+  # the comma target only (Tesla: TACC keeps the set speed) - unsupported with openpilot longitudinal off, saved or on (off showed 'turn
+  # openpilot longitudinal on and start again', then unsupported once on). Other cars as before; roadLimitSyncCapable is set above.
+  # KOVA kova_teslasettingsimpl_1212: 테슬라(목표만 길 차) = 콤마 종방향 끔·저장만·켬 모두 '지원 안 함'(안내 어긋남 바로잡음), 다른 차 그대로.
+  if pcm_cruise and facts is not None and facts.road_limit_target:
+    openpilot_speed_owner = UNSUPPORTED
 
   def fact(name):
     return _condition(getattr(facts, name) if facts is not None else None)

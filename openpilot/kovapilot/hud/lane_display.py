@@ -63,6 +63,10 @@ def lane_change_available(alc, carstate, direction) -> bool:
     return False
   if alc.lane_change_disabled() or carstate.vEgo < alc.speed_min(LANE_CHANGE_SPEED_MIN):
     return False
+  # KOVA kova_teslasoftovimpl_1211 (3): no start while openpilot steering pauses for the driver (Tesla), as the nudge
+  # KOVA: ③ 쉼 동안 시작 차단(밀기와 같은 판단)
+  if getattr(alc, "steer_paused", False) is True:
+    return False
   blindspot = carstate.leftBlindspot if direction == LaneChangeDirection.left else carstate.rightBlindspot
   if blindspot or alc.radar_occupied(direction) or alc.rear_cell_occupied(direction):
     return False

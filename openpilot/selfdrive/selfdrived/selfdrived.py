@@ -20,6 +20,7 @@ from openpilot.kovapilot.bridges.auto_engage_runtime import AutoEngageRuntime, w
 from openpilot.kovapilot.bridges.driver_monitoring import monitoring_is_disabled
 from openpilot.kovapilot.lateral.auto_lane_change import lane_change_blocked_alert
 from openpilot.kovapilot.longitudinal.launch_profile import LeadGoState, lead_go_event  # KOVA kova_leadgo_1207: 앞차 떠남 알림
+from openpilot.kovapilot.bridges.steer_yield import steer_yield_alert, steer_yield_frames, without_empty_overrides  # KOVA kova_teslasoftovimpl_1211
 from openpilot.kovapilot.config.longitudinal_personality import CruiseGapLevels, clamp_personality, get_longitudinal_personality
 from openpilot.kovapilot.config.parked_setting import stopped_in_park
 from openpilot.kovapilot.engagement.park_cancel_hold import (DASHCAM_MODE_PARAM, ParkCancelHold, ParkCancelHoldInputs,
@@ -97,6 +98,9 @@ class SelfdriveD:
   # KOVA kova_leadgo_1207 (janpoo 12/07 21:03:20 D, 21:15:15 승인): longitudinalPlan.kovaLeadGo of the step before (update_events)
   # KOVA: 앞차 떠남 칸의 앞 걸음 값
   lead_go_prev = LeadGoState.none
+  # KOVA kova_teslasoftovimpl_1211 (janpoo 12/11 18:44:20 '3.A'): carState steps in a row of the steering pause with comma steering (update_events)
+  # KOVA: 쉼·콤마 조향이 이어진 걸음 수
+  steer_yield_frames = 0
   def __init__(self, CP=None):
     self.params = Params()
 
@@ -408,6 +412,16 @@ class SelfdriveD:
                                                     LaneChangeState.laneChangeFinishing):
       self.events.add(EventName.laneChange)
 
+    # KOVA kova_teslasoftovimpl_1211 (janpoo 12/11 18:44:20 '3.A'): openpilot steering paused for the driver (carState.kovaSteerPause, Tesla HW4.5) more than
+    # 3 s with comma steering on (carControl.latActive): the small silent "Yielding Steering" under every other alert
+    # (kovapilot/bridges/steer_yield.py); false on every other car, carControl not read then
+    # KOVA: 쉼이 콤마 조향 중 3초 넘으면 '핸들 양보 중'(다른 차는 늘 거짓)
+    paused = bool(getattr(CS, "kovaSteerPause", False))
+    lat_active = paused and bool(getattr(self.sm['carControl'], "latActive", False))
+    self.steer_yield_frames = steer_yield_frames(self.steer_yield_frames, paused, lat_active)
+    if steer_yield_alert(self.steer_yield_frames):
+      self.events.add(EventName.kovaSteerYield)
+
     for safety_mismatch, rx_checks_invalid, relay_malfunction in self.panda_checks():
       # safety mismatch allows some time for pandad to set the safety mode and publish it back from panda
       if (safety_mismatch and self.sm.frame*DT_CTRL > 10.) or rx_checks_invalid or self.mismatch_counter >= 200:
@@ -696,6 +710,9 @@ class SelfdriveD:
       alerts = without_brake_sounds(alerts)
     if quiet_engage:
       alerts = without_engage_sound(alerts)
+    # KOVA kova_teslasoftovimpl_1211: while "Yielding Steering" is in the list the empty override placeholders do not compete with it
+    # KOVA: '핸들 양보 중' 동안 빈 덮어쓰기 자리(글·소리 0)는 목록에서만 뺌(steer_yield.py)
+    alerts = without_empty_overrides(alerts)
     self.AM.add_many(self.sm.frame, alerts)
     self.AM.process_alerts(self.sm.frame, clear_event_types)
 

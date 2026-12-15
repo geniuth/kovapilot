@@ -813,6 +813,10 @@ msgid "Fasten Your Seatbelt"
 msgstr ""
 
 #: openpilot/selfdrive/ui/onroad/alert_renderer.py
+msgid "Yielding Steering"
+msgstr ""
+
+#: openpilot/selfdrive/ui/onroad/alert_renderer.py
 msgid "TAKE CONTROL IMMEDIATELY"
 msgstr ""
 

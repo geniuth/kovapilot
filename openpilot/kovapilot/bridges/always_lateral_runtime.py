@@ -278,11 +278,17 @@ class AlwaysLateralRuntime:
 
     lfa_pressed = self.lfa_button and any(be.type == ButtonType.lkas and be.pressed for be in CS.buttonEvents)
     cruise_engaged = enabled and not self.enabled_prev
+    was_enabled = self.enabled_prev  # KOVA kova_teslaautocruiseimpl_1211: openpilot engaged in the last step
     self.enabled_prev = enabled
     # KOVA kova_canmain_1209: the CAN MAIN switch, every step (also while paused). KOVA: CAN MAIN 스위치
     main_request, main_off = self._can_main_step(CS) if self.can_main else (False, False)
     # KOVA kova_teslaaolimpl_1210: the Tesla HW4.5 ends, every step (the gesture follows the pedals). KOVA: 테슬라 끝, 걸음마다
     tesla_off, tesla_end = self._tesla_step(CS, events) if self.tesla else (False, False)
+    # KOVA kova_teslaautocruiseimpl_1211 (janpoo 12/11 22:02:10 '크루즈와 조향이 모두 켜져있는 상태에서 핸들 버튼을 눌렀다면 크루즈와
+    # 조향이 같이 해제'): the driver ended TACC with the right wheel (carState.kovaWheelCancel, Tesla HW4.5) - the steering ends with it,
+    # as a Tesla driver off. The brake or anything else ending TACC keeps it as before. KOVA: 휠로 TACC 끔 = 조향도 같이 끔(브레이크 등은 유지)
+    wheel_off = self.tesla and bool(CS.kovaWheelCancel)
+    tesla_off = tesla_off or wheel_off
 
     dm = sm['driverMonitoringState']
     dm_terminal = not monitoring_is_disabled(sm) and (dm.lockout or dm.alertLevel == AlertLevel.three)
@@ -338,9 +344,11 @@ class AlwaysLateralRuntime:
     owner = self.engaged and not enabled
     if owner and not self.owner_prev:
       events.add(EventName.alwaysLateralEngaged)
-    elif was_engaged and not self.engaged and not enabled:
+    elif was_engaged and not self.engaged and not enabled and not (wheel_off and was_enabled):
       # KOVA kova_canmain_1209: the CAN MAIN off is the driver turning it off (decision 2 A: the small 'Always-on Steering Off')
       # KOVA kova_teslaaolimpl_1210: the Tesla driver off (hard steering, the pedal gesture, the Autosteer setting) too
+      # KOVA kova_teslaautocruiseimpl_1211: the wheel cancel of an engaged openpilot has the normal disengage of the TACC end (pcmDisable) and no alert of
+      # its own; of the steering alone it is the driver off. KOVA: 켜진 콤마의 휠로 끔 = TACC 끝의 보통 해제만(새 글 0)
       events.add(EventName.alwaysLateralDisengaged if (toggle_off or main_off or tesla_off) else EventName.alwaysLateralUnavailable)
     elif enabled and toggle_off:
       events.add(EventName.alwaysLateralDisengaged)  # cruise keeps driving without steering

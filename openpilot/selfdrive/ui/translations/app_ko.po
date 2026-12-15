@@ -120,6 +120,10 @@ msgstr "안전벨트 풀림"
 msgid "Fasten Your Seatbelt"
 msgstr "안전벨트를 매세요"
 
+#: openpilot/selfdrive/ui/onroad/alert_renderer.py
+msgid "Yielding Steering"
+msgstr "핸들 양보 중"
+
 #: openpilot/selfdrive/ui/layouts/onboarding.py
 #: openpilot/system/ui/widgets/network.py
 msgid "Back"

@@ -147,6 +147,11 @@ class Controls:
       CC.kovaLeftTurnSignal = kova_turn_signal in (log.KovaTurnSignal.left, log.KovaTurnSignal.leftHold)
       CC.kovaRightTurnSignal = kova_turn_signal in (log.KovaTurnSignal.right, log.KovaTurnSignal.rightHold)
       CC.kovaTurnSignalHold = kova_turn_signal in (log.KovaTurnSignal.leftHold, log.KovaTurnSignal.rightHold)
+      # KOVA kova_teslasoftovimpl_1211 4차 (janpoo 12/11 20:09:26 'A'): the hold after a lane change the driver ended during the
+      # Tesla steering pause (modelV2.meta.kovaSteerHold), with comma steering only; the Tesla car controller keeps its pause,
+      # every other car ignores it
+      # KOVA kova_teslasoftovimpl_1211 4차: 붙듦 — 살아 있는 modeld·콤마 조향 중일 때만, 테슬라 쉼 비트 차만 씀
+      CC.kovaSteerHold = CC.latActive and bool(getattr(model_v2.meta, "kovaSteerHold", False))
 
     if not CC.latActive:
       self.LaC.reset()

@@ -17,6 +17,10 @@ off) - the steering wheel vibrates for 1 s when the car is about to cross a lane
   once), then rests 3.0 s; after the rest it vibrates again while the departure lasts. Counted in controlsd frames (DT_CTRL).
 KOVA kova_ldwvib_1209: 차선 이탈 진동 — 시속 30 이상·깜빡이(운전자·콤마) 끈 뒤 5초·차로 변경 중 아님·(콤마 조향 안 함 ∨ 조향 중 운전자
 핸들 돌림)일 때 순정 ldw 계산으로 쪽마다 1초 울림 뒤 3초 쉼. 설정은 다음 시동부터(판다 비트), 비트 끔이면 아무것도 안 바뀜.
+- KOVA kova_teslasettingsimpl_1212 (janpoo 12/12 12:28:02 '1.A', 14:17:39 승인 1581178197377159190): the Tesla Model Y HW4.5 (the Gen2
+  layout, opendbc teslacan.lane_departure_haptic_supported) takes the same flag and judgement: the opendbc tesla carcontroller puts the
+  vibration into DAS_steeringHapticRequest of the steering frame (0x488) comma always sends; panda unchanged.
+KOVA kova_teslasettingsimpl_1212: 테슬라 모델 Y HW4.5(Gen2)도 같은 비트·판단 — 콤마가 늘 보내는 0x488 의 진동 칸(판다 그대로), 현대 줄 그대로.
 """
 from opendbc.safety import ALTERNATIVE_EXPERIENCE
 from openpilot.cereal import log
@@ -39,8 +43,10 @@ LaneChangeState = log.LaneChangeState
 def lane_departure_haptic_available(CP) -> bool:
   """This car and start take the flag (card apply_lane_departure_haptic; condition laneDepartureHaptic, gateway/apply_states.py)."""
   from opendbc.car.hyundai.hyundaicanfd import lane_departure_haptic_supported
+  from opendbc.car.tesla.teslacan import lane_departure_haptic_supported as tesla_supported  # KOVA kova_teslasettingsimpl_1212
   from openpilot.kovapilot.vehicle.stock_hda_road import _session_supported
-  return _session_supported(CP) and lane_departure_haptic_supported(CP)
+  # KOVA kova_teslasettingsimpl_1212: the Hyundai line as before, or the Tesla Model Y HW4.5 (Gen2). KOVA: 현대 그대로 ∨ 테슬라 HW4.5
+  return (_session_supported(CP) and lane_departure_haptic_supported(CP)) or tesla_supported(CP)
 
 
 def read_lane_departure_haptic(store) -> bool:

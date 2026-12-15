@@ -38,6 +38,8 @@ TRANSLATED_ALERT_EVENTS = {
   # ("openpilot Unavailable" / "Door Open")
   "doorOpenDriving": (tr_noop("Door Open"), tr_noop("Close the Door")),
   "seatbeltUnlatchedDriving": (tr_noop("Seatbelt Unlatched"), tr_noop("Fasten Your Seatbelt")),
+  # KOVA kova_teslasoftovimpl_1211 (janpoo 12/11 18:44:20 '3.A'): openpilot steering paused for the driver more than 3 s (Tesla HW4.5)
+  "kovaSteerYield": (tr_noop("Yielding Steering"),),
 }
 SELFDRIVE_UNRESPONSIVE_TIMEOUT = 10  # Seconds
 

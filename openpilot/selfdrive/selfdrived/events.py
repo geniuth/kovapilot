@@ -1117,6 +1117,15 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
       Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 3.),
   },
 
+  # KOVA kova_teslasoftovimpl_1211 (janpoo 12/11 18:44:20 '3.A', 글 1580882925530914840): openpilot steering has paused for the driver (carState.kovaSteerPause,
+  # Tesla HW4.5 hard steering) more than 3 s while comma steers, with cruise or always-on steering alone (kovapilot/bridges/
+  # steer_yield.py). Small, no sound, the lowest priority: the lane change and blind spot alerts and every other alert stay on top;
+  # gone as the pause or the steering ends. The UI shows it translated (onroad/alert_renderer.py TRANSLATED_ALERT_EVENTS).
+  # KOVA: 핸들 쉼 3초 넘음 = 작은 '핸들 양보 중'(소리 0·가장 낮은 순위), 쉼·조향이 끝나면 곧바로 사라짐.
+  EventName.kovaSteerYield: {
+    ET.PERMANENT: NormalPermanentAlert("Yielding Steering", duration=.1, priority=Priority.LOWEST),
+  },
+
   EventName.userBookmarkNotPaired: {
     ET.PERMANENT: NormalPermanentAlert("Bookmark Saved", "pair to connect\nto view", duration=1.5),
   },

@@ -425,6 +425,7 @@ class Car:
     if self.sm.all_alive(['carControl']):
       # send car controls over can
       now_nanos = self.can_log_mono_time if REPLAY else int(time.monotonic() * 1e9)
+      self._update_auto_cruise_entry()  # KOVA kova_teslaautocruiseimpl_1211
       self.last_actuators_output, can_sends = self.CI.apply(CC, now_nanos)
       self.pm.send('sendcan', can_list_to_can_capnp(can_sends, msgtype='sendcan', valid=CS.canValid))
 
@@ -461,6 +462,15 @@ class Car:
       self._read_road_limit_sync(store)
       self._update_stock_auto_cruise(store)
       time.sleep(0.1)
+
+  def _update_auto_cruise_entry(self):
+    # KOVA kova_teslaautocruiseimpl_1211 (janpoo 12/11 21:58:21 '1. A 2. A 3. A', 22:02:10, plan 22:05:50): the Tesla HW4.5 automatic cruise presses the
+    # wheel only while openpilot could engage (no noEntry, softDisable or immediateDisable event now), else controlsd would cancel the
+    # TACC it turned on at once (press and cancel again and again). Cars without it are not touched.
+    # KOVA kova_teslaautocruiseimpl_1211: 테슬라 자동 크루즈 = 콤마가 켜질 수 있을 때만 누름(진입 막힘이 있으면 켜자마자 콤마가 취소), 다른 차 손 0
+    controller = getattr(self.CI, "CC", None)
+    if controller is not None and hasattr(controller, "auto_cruise_entry_blocked"):
+      controller.auto_cruise_entry_blocked = any(e.noEntry or e.softDisable or e.immediateDisable for e in self.sm['onroadEvents'])
 
   def _update_stock_auto_cruise(self, store=None):
     # automatic cruise with stock longitudinal: turning the setting off (or DisengageOnAccelerator on) stops the presses

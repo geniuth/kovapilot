@@ -534,6 +534,10 @@ def main(demo=False):
       modelv2_send.modelV2.meta.kovaLaneChangeBlocked = ALC.lane_change_blocked(DH.lane_change_state, DH.lane_change_direction)
       modelv2_send.modelV2.meta.kovaLaneChangeAvailableLeft = lane_change_available(ALC, sm['carState'], log.LaneChangeDirection.left)
       modelv2_send.modelV2.meta.kovaLaneChangeAvailableRight = lane_change_available(ALC, sm['carState'], log.LaneChangeDirection.right)
+      # KOVA kova_teslasoftovimpl_1211 4차 (janpoo 12/11 20:09:26 'A'): no steering back until the model ends the lane change the
+      # driver ended during the Tesla steering pause (AutoLaneChange.steer_hold; controlsd passes it in CarControl.kovaSteerHold)
+      # KOVA kova_teslasoftovimpl_1211 4차: 붙듦을 controlsd 로(테슬라 차 쪽이 쉼처럼 조향 0) · 다른 차는 늘 거짓
+      modelv2_send.modelV2.meta.kovaSteerHold = bool(getattr(ALC, "steer_hold", False))
       # KOVA steering.lane_centering: a small curvature toward the ego lane centre on top of the model curvature (prev_action
       # keeps the model's own); 0.0 and the curvature untouched with the setting off; the return below still overwrites it
       # KOVA steering.lane_centering_low: what it learns belongs to the model running, known once its sha256 is (the chosen

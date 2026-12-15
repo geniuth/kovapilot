@@ -10,6 +10,7 @@ from opendbc.car.hyundai.stock_auto_cruise import stock_auto_cruise_enabled, sto
 from opendbc.safety import ALTERNATIVE_EXPERIENCE
 from openpilot.kovapilot.vehicle.can_main_steer import can_auto_set_enabled  # KOVA kova_canmain_1209
 from openpilot.kovapilot.vehicle.can_main_steer import can_stock_main_steer_available  # KOVA kova_canmain2_1210
+from opendbc.car.tesla.stock_auto_cruise import tesla_auto_cruise_enabled, tesla_auto_cruise_supported  # KOVA kova_teslaautocruiseimpl_1211
 
 IGNORED_SAFETY_MODELS = ("noOutput", "silent")
 
@@ -22,6 +23,12 @@ def stock_auto_cruise_available(CP) -> bool:
   # engagement, vehicle/pedal_resume.py). KOVA kova_canmain2_1210: 순정 종방향 CAN 만(openpilot 종방향 CAN 은 openpilot 자동 켜기).
   if can_stock_main_steer_available(CP):
     return True
+  # KOVA kova_teslaautocruiseimpl_1211 (janpoo 12/11 21:58:21 '1. A 2. A 3. A', 22:02:10, plan 22:05:50): the Tesla Model Y HW4.5 (Gen2 with vehicle
+  # CAN, opendbc car/tesla/stock_auto_cruise.py) with the tesla safety mode, stock TACC and openpilot longitudinal alike (3 A: its
+  # pcmCruise stays True, the openpilot automatic engagement stays off there). KOVA: 테슬라 HW4.5 도(순정 TACC·콤마 종방향 둘 다)
+  if tesla_auto_cruise_supported(CP) and not (CP.passive or CP.notCar):
+    models = [config.safetyModel for config in CP.safetyConfigs]
+    return models[-1] == "tesla" and all(model in IGNORED_SAFETY_MODELS for model in models[:-1])
   if CP.passive or CP.dashcamOnly or CP.notCar or len(CP.safetyConfigs) == 0 or not stock_auto_cruise_supported(CP):
     return False
   models = [config.safetyModel for config in CP.safetyConfigs]
@@ -30,7 +37,8 @@ def stock_auto_cruise_available(CP) -> bool:
 
 def stock_auto_cruise_flag(CP) -> bool:
   # KOVA kova_canmain_1209: the CAN automatic cruise (STOCK_AUTO_CRUISE with HYUNDAI_CAN_MAIN_STEER). KOVA: CAN 자동 크루즈 비트
-  return stock_auto_cruise_enabled(CP) or can_auto_set_enabled(CP)
+  # KOVA kova_teslaautocruiseimpl_1211: the Tesla HW4.5 wheel press too (the KovaLink status). KOVA: 테슬라 휠 누름도(링크 상태)
+  return stock_auto_cruise_enabled(CP) or can_auto_set_enabled(CP) or tesla_auto_cruise_enabled(CP)
 
 
 def apply_stock_auto_cruise(CP, requested: bool) -> bool:

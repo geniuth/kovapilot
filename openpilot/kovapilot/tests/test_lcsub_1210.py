@@ -57,6 +57,57 @@ OLD_ROAD_LIMIT_SYNC_DESCRIPTION = {"ko": "".join((
   "the car does not follow the road speed limit and keeps the set speed you chose (cruise buttons, cruise accelerator sync). Applies at ",
   "once (a new distance button level while driving: after the limit that slows the car now).",
   ))}
+# KOVA kova_teslasettingsimpl_1212 (janpoo 12/12 12:28:02 '3.메시지는 바꾸고', 14:17:39 승인 1581178197377159190): the Tesla lines of three
+# descriptions as (the text of before, the text now); the 4b091e360 hash is looked at with them undone too.
+# KOVA kova_teslasettingsimpl_1212: 설명 글 셋의 테슬라 줄(옛 글, 새 글) — 해시 볼 때 되돌림
+OLD_TESLA_TEXT_1212 = {
+  "engagement.lane_departure_haptic": {
+    "ko": ("".join(("다음 시동부터 적용됩니다. 지원 차량(현대·기아 CAN FD 각도 조향)",
+             "만.")),
+           "".join(("다음 시동부터 적용됩니다. 지원 차량(현대·기아 CAN FD 각도 조향,",
+             " 테슬라 모델 Y HW4.5)만."))),
+    "en": ("Applies from the next start. Supported vehicles (Hyundai/Kia CAN FD angle steering) only.",
+           "".join(("Applies from the next start. Supported vehicles (Hyundai/Kia CAN FD angle steering, Tesla ",
+             "Model Y HW4.5) only."))),
+  },
+  "steering.always_on": {
+    "ko": ("SET도 크루즈를 켜지 않습니다. 다음 시동부터 적용됩니다.",
+           "".join(("SET도 크루즈를 켜지 않습니다. 테슬라 모델 Y HW4.5는 TACC를",
+             " 켜면 조향도 켜지고 브레이크로 TACC가 꺼져도 조향을 이어 가며, 핸",
+             "들을 세게 잡으면 꺼지지 않고 쉬었다가 손을 풀고 1초 지나면 천천히 다",
+             "시 잡습니다. 오른쪽 휠을 눌러 TACC를 끄거나, 차 메뉴의 오토스티어",
+             "를 켜거나, 핸들을 갑자기 빠르게 돌리거나, 한 페달을 밟은 채 다른 페",
+             "달을 밟았다 떼면 꺼지고, 달리는 중 문을 열거나 안전띠를 풀거나 시속 ",
+             "9 km 이상에서 N·P에 두면 'TAKE CONTROL'과 함께 꺼집니",
+             "다(다시 쓰려면 TACC를 다시 켬). 다음 시동부터 적용됩니다."))),
+    "en": ("SET does not turn cruise on while MAIN is off. Applies from the next start.",
+           "".join(("SET does not turn cruise on while MAIN is off. On the Tesla Model Y HW4.5 steering turns o",
+             "n with TACC and continues when the brake ends TACC; holding the wheel hard pauses it inste",
+             "ad of turning it off, and it takes the wheel back slowly 1 s after you let go. Pressing th",
+             "e right scroll wheel to end TACC, turning the car's Autosteer setting on, a sudden fast tu",
+             "rn of the wheel, or pressing and releasing one pedal while holding the other turns it off,",
+             " and opening a door or unlatching the belt while driving, or N or P at 9 km/h or more, tur",
+             "ns it off with TAKE CONTROL (engage TACC again to use it). Applies from the next start."))),
+  },
+  "engagement.auto_cruise": {
+    "ko": ("같은 규칙으로 켭니다(MAIN이 켜져 있을 때만). ",
+           "".join(("같은 규칙으로 켭니다(MAIN이 켜져 있을 때만). 테슬라 모델 Y HW",
+             "4.5는 D에서 TACC가 대기(회색)이고 시속 25 km를 넘을 때 가",
+             "속 페달을 밟는 순간 콤마가 오른쪽 휠 누름을 한 번 보내 TACC를 켭",
+             "니다(다음 시동부터, 차 메뉴의 오토스티어 끔·브레이크 안 밟음·깜빡이 ",
+             "끔·핸들 70° 안일 때). 브레이크를 뗄 때 다시 켜기는 아직 없어 그",
+             " 뒤 가속 페달을 밟을 때 켜고, 오른쪽 휠로 TACC를 끄면 직접 다시",
+             " 켜거나 P에 둘 때까지 자동으로 켜지 않습니다. "))),
+    "en": ("openpilot engages by the same rules (only with MAIN on). ",
+           "".join(("openpilot engages by the same rules (only with MAIN on). On the Tesla Model Y HW4.5, with ",
+             "TACC on standby (gray) in Drive above 25 km/h, comma sends one right scroll wheel press th",
+             "e moment you press the accelerator, which turns TACC on (from the next start, with the car",
+             "'s Autosteer setting off, no brake, no turn signal and the wheel within 70°). It does not ",
+             "turn TACC on again when the brake is released yet (the next accelerator press does), and a",
+             "fter you end TACC with the right scroll wheel it does not start by itself until you engage",
+             " yourself or put the car in Park. "))),
+  },
+}
 CAR_CONDITIONS = ("blindSpotMonitor", "blinkerOutput", "adrvBlinkerHold")
 STATES = (sc.MET, sc.UNMET, sc.PENDING_RESTART, sc.UNSUPPORTED, sc.UNKNOWN)
 VALUES = [dict(zip((LANE, BLINKER, HOLD, LABS, TAP), v, strict=True)) for v in itertools.product((0, 1, 2), (0, 1, 2), (0, 1), (0, 1), (0, 1))]
@@ -73,7 +124,7 @@ def _by_key(catalog):
 
 
 # KOVA kova_teslanavlimitimpl_1211 (janpoo 10:35:47 '1. A'): undo_road_limit_sync: also undo this change (for the hash). KOVA: 해시 볼 때 되돌림
-def old_catalog(undo_road_limit_sync=False):
+def old_catalog(undo_road_limit_sync=False, undo_tesla_text=False):  # KOVA kova_teslasettingsimpl_1212: + undo_tesla_text
   """The 4b091e360 catalog: today's with the hold back in its place (order 121, the automatic turn signal 2 before the lane change 2)
   and its old title (also in the labs switch's dependency on it); OLD_CATALOG_SHA256 holds it to those bytes."""
   old = deepcopy(RAW)
@@ -91,6 +142,12 @@ def old_catalog(undo_road_limit_sync=False):
     sync = by_key["navigation.road_speed_limit_lower"]
     sync["dependencies"][1] = deepcopy(OLD_ROAD_LIMIT_SYNC_DEPENDENCY)
     sync["description"] = deepcopy(OLD_ROAD_LIMIT_SYNC_DESCRIPTION)
+  # KOVA kova_teslasettingsimpl_1212: also undo the Tesla lines of three descriptions (for the hash). KOVA: 테슬라 줄도 되돌림
+  if undo_tesla_text:
+    for key, texts in OLD_TESLA_TEXT_1212.items():
+      for lang, (old_text, new_text) in texts.items():
+        assert by_key[key]["description"][lang].count(new_text) == 1, (key, lang)
+        by_key[key]["description"][lang] = by_key[key]["description"][lang].replace(new_text, old_text)
   return old
 
 
@@ -100,7 +157,8 @@ SUBSET = (LANE, SPEED, BLINKER, HOLD, LABS, TAP)  # what the hold and the labs s
 
 def test_0_the_old_catalog_is_4b091e360():
   # KOVA kova_teslanavlimitimpl_1211 (janpoo 10:35:47 '1. A'): the same 4b091e360 hash with the road limit sync change undone too. KOVA: 같은 해시
-  assert _sha(old_catalog(undo_road_limit_sync=True)) == OLD_CATALOG_SHA256
+  # KOVA kova_teslasettingsimpl_1212: and the Tesla description lines undone. KOVA: 테슬라 설명 줄도 되돌려 같은 해시
+  assert _sha(old_catalog(undo_road_limit_sync=True, undo_tesla_text=True)) == OLD_CATALOG_SHA256
   assert _sha(RAW) != OLD_CATALOG_SHA256
   assert RAW == CATALOG  # the bundled catalog is the file as it is
 
