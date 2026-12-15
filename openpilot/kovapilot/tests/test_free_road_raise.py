@@ -17,9 +17,17 @@ from openpilot.cereal import log
 import openpilot.cereal.messaging as messaging
 from openpilot.common.realtime import DT_MDL
 from openpilot.kovapilot.longitudinal import free_accel as fa
+from openpilot.kovapilot.longitudinal import model_yield
 from openpilot.kovapilot.tests.test_camera_runtime import planner_inputs
 from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner
 from openpilot.selfdrive.modeld.constants import ModelConstants
+
+
+@pytest.fixture(autouse=True)
+def _free_raise_alone(monkeypatch):
+  # KOVA id4-meb model yield (geniu 2026-12-15): these tests check the free road raise alone; the model yield is off here
+  # (it never confirms) and is tested with the free road raise in test_model_yield_1215.py
+  monkeypatch.setattr(model_yield, "YIELD_CONFIRM_S", float("inf"))
 
 P = log.LongitudinalPersonality
 DT_NS = int(DT_MDL * 1e9)
