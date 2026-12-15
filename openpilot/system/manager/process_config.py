@@ -5,6 +5,7 @@ import platform
 from opendbc.car.structs import car
 from openpilot.common.params import Params
 from openpilot.common.hardware import PC, COMMA_HARDWARE
+from openpilot.kovapilot import myid4
 from openpilot.kovapilot.bridges.cloud_upload import comma_connect_enabled, route_upload_enabled
 from openpilot.kovapilot.config.driver_monitoring import monitoring_enabled
 from openpilot.kovapilot.gateway.runtime import runtime_ready
@@ -86,6 +87,14 @@ def only_offroad(started: bool, params: Params, CP: car.CarParams) -> bool:
 def livestream(started: bool, params: Params, CP: car.CarParams) -> bool:
   return params.get_bool("IsLiveStreaming")
 
+def myid4_ready(started: bool, params: Params, CP: car.CarParams) -> bool:
+  # MyID4 phone app link (kovapilot/myid4): only with an on-device config; aiohttp comes from the gateway runtime
+  return myid4.configured() and runtime_ready()
+
+def myid4_live_view(started: bool, params: Params, CP: car.CarParams) -> bool:
+  # the app is watching the parked car: cameras and the stream encoder run offroad only
+  return not started and myid4.live_active()
+
 def or_(*fns):
   return lambda *args: operator.or_(*(fn(*args) for fn in fns))
 
@@ -97,10 +106,10 @@ procs = [
 
   NativeProcess("loggerd", "openpilot/system/loggerd", ["./loggerd"], logging),
   NativeProcess("encoderd", "openpilot/system/loggerd", ["./encoderd"], only_onroad),
-  NativeProcess("stream_encoderd", "openpilot/system/loggerd", ["./encoderd", "--stream"], or_(livestream, notcar)),
+  NativeProcess("stream_encoderd", "openpilot/system/loggerd", ["./encoderd", "--stream"], or_(myid4_live_view, or_(livestream, notcar))),
   PythonProcess("logmessaged", "openpilot.system.logmessaged", always_run),
 
-  NativeProcess("camerad", "openpilot/system/camerad", ["./camerad"], or_(driverview, livestream), enabled=not WEBCAM),
+  NativeProcess("camerad", "openpilot/system/camerad", ["./camerad"], or_(myid4_live_view, or_(driverview, livestream)), enabled=not WEBCAM),
   PythonProcess("webcamerad", "openpilot.system.camerad.webcam.camerad", driverview, enabled=WEBCAM),
   PythonProcess("proclogd", "openpilot.system.proclogd", only_onroad, enabled=platform.system() != "Darwin"),
   PythonProcess("journald", "openpilot.system.journald", only_onroad, platform.system() != "Darwin"),
@@ -145,6 +154,11 @@ procs = [
   PythonProcess("uploader", "openpilot.system.loggerd.uploader", cloud_upload),
   PythonProcess("kovalink_gateway_prepare", "openpilot.kovapilot.gateway.bootstrap", kovalink_gateway_prepare, enabled=COMMA_HARDWARE),
   PythonProcess("kovalink_gateway", "openpilot.kovapilot.gateway.__main__", kovalink_gateway),
+
+  # MyID4 phone app: on-device API server (127.0.0.1:8770, reached over Tailscale), parked live view, telemetry/trips
+  PythonProcess("myid4_cloud", "openpilot.kovapilot.myid4.local_cloud", myid4_ready, enabled=COMMA_HARDWARE),
+  PythonProcess("myid4_live", "openpilot.kovapilot.myid4.live_stream", myid4_ready, enabled=COMMA_HARDWARE),
+  PythonProcess("myid4_telemetry", "openpilot.kovapilot.myid4.telemetry", myid4_ready, enabled=COMMA_HARDWARE),
 
   # debug procs
   PythonProcess("webrtcd", "openpilot.system.webrtc.webrtcd", or_(livestream, notcar)),
