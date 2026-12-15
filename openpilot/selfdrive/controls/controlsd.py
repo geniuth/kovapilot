@@ -14,7 +14,7 @@ from openpilot.kovapilot.bridges.always_lateral_runtime import steering_requeste
 from openpilot.kovapilot.hud.navigation import navigation_active
 from openpilot.kovapilot.hud.lane_change_display import lane_change_display
 from openpilot.kovapilot.hud.lane_display import LaneLineDisplay, lka_icon_lines_seen
-from openpilot.kovapilot.hud.vw_meb_cluster import cluster_fields, vw_meb_cluster_enabled
+from openpilot.kovapilot.hud.vw_meb_cluster import apply_cluster_fields, vw_meb_cluster_enabled
 from openpilot.kovapilot.lateral.lane_centering import CenteringIcon
 from openpilot.kovapilot.lateral.lane_departure_haptic import LaneDepartureHaptic
 from openpilot.kovapilot.longitudinal.standstill_hold import StandstillHold, cut_in_speed, hold_available, hold_inputs
@@ -259,9 +259,8 @@ class Controls:
 
     # KOVA VW MEB cluster (carrotpilot port, kovapilot/hud/vw_meb_cluster.py): read only, opendbc draws it in ACC_19
     if getattr(self, "vw_meb_cluster", False):
-      (hudControl.leadDistance, hudControl.naviSpeedLimit, hudControl.naviEventType, hudControl.naviEventSpeed,
-       hudControl.leadLimiting) = cluster_fields(self.sm['longitudinalPlan'], self.sm['radarState'], self.sm['kovaNavigation'],
-                                                 self.sm.logMonoTime['kovaNavigation'], self.sm.logMonoTime['carState'], model)
+      apply_cluster_fields(hudControl, self.sm['longitudinalPlan'], self.sm['radarState'], self.sm['kovaNavigation'],
+                           self.sm.logMonoTime['kovaNavigation'], self.sm.logMonoTime['carState'], model)
 
     # KOVA kova_takectlfix_1201: the Hyundai angle carcontroller smooths the request at low speed before its limits, so
     # the sent angle is compared with the smoothed request; the smoothing delay alone is not limited by safety (7bf

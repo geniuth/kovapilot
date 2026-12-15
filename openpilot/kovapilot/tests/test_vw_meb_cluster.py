@@ -3,6 +3,8 @@
 KOVA: VW MEB 계기판 표시 입력(단속·구간 제한, 커브·교차로·출구·로터리·도로 제한, 앞차 거리)."""
 from types import SimpleNamespace
 
+import pytest
+
 from opendbc.car.structs import car
 from opendbc.car.volkswagen.values import CAR
 from opendbc.car.volkswagen.interface import CarInterface
@@ -12,6 +14,8 @@ from openpilot.kovapilot.longitudinal.limit_display import BUMP, CAMERA, CURVE, 
 
 NOW = 10_000_000_000
 Source = log.LongitudinalPlan.LongitudinalPlanSource
+# the pinned opendbc may not have the HUDControl cluster fields yet (kovapilot-opendbc VW MEB PR); these tests need them
+needs_cluster_schema = pytest.mark.skipif(not vc.cluster_schema_present(), reason="opendbc HUDControl has no VW MEB cluster fields")
 
 
 def plan(reason=NONE, target=0, source=Source.cruise, has_lead=False):
@@ -44,11 +48,22 @@ def fields(p, r=None, n=None, nav_ns=NOW, m=None):
   return vc.cluster_fields(p, r or radar(), n, nav_ns, NOW, m or model())
 
 
+@needs_cluster_schema
 def test_enabled_only_on_meb():
   cp = CarInterface.get_non_essential_params(CAR.VOLKSWAGEN_ID4_MK1)
   assert vc.vw_meb_cluster_enabled(cp)
   assert not vc.vw_meb_cluster_enabled(CarInterface.get_non_essential_params(CAR.VOLKSWAGEN_GOLF_MK7))
   assert not vc.vw_meb_cluster_enabled(SimpleNamespace(brand="hyundai", flags=0, openpilotLongitudinalControl=True))
+
+
+@needs_cluster_schema
+def test_disabled_without_cluster_schema(monkeypatch):
+  # an opendbc pin without the HUDControl cluster fields keeps the cluster off instead of failing controlsd
+  cp = CarInterface.get_non_essential_params(CAR.VOLKSWAGEN_ID4_MK1)
+  assert vc.cluster_schema_present()
+  monkeypatch.setattr(vc, "CLUSTER_FIELDS", vc.CLUSTER_FIELDS + ("notAField",))
+  assert not vc.cluster_schema_present()
+  assert not vc.vw_meb_cluster_enabled(cp)
 
 
 def test_lead():
@@ -91,6 +106,7 @@ def test_road_limit_last():
   assert fields(plan(ROAD_LIMIT, 50), n=navigation(101, 200., road_limit=50))[2] == vc.EVENT_FORK
 
 
+@needs_cluster_schema
 def test_hud_fields_fit():
   hud = car.CarControl.HUDControl.new_message()
   (hud.leadDistance, hud.naviSpeedLimit, hud.naviEventType, hud.naviEventSpeed,
@@ -100,3 +116,35 @@ def test_hud_fields_fit():
 
 def test_never_raises():
   assert vc.cluster_fields(None, None, None, 0, NOW, None) == vc.NO_FIELDS
+
+
+def bad_fields(monkeypatch, value):
+  monkeypatch.setattr(vc, "cluster_fields", lambda *args: (value, value, value, value, value))
+  hud = car.CarControl.HUDControl.new_message()
+  hud.leadDistance, hud.naviSpeedLimit, hud.naviEventType, hud.naviEventSpeed, hud.leadLimiting = 9., 9, 9, 9, True
+  vc.apply_cluster_fields(hud, plan(), radar(), None, NOW, NOW, model())
+  return hud.leadDistance, hud.naviSpeedLimit, hud.naviEventType, hud.naviEventSpeed, hud.leadLimiting
+
+
+@needs_cluster_schema
+def test_apply_out_of_range_never_raises(monkeypatch):
+  # Int16 fields clip to 32767 instead of a capnp KjException stopping controlsd every cycle
+  assert bad_fields(monkeypatch, 40000) == (40000., 32767, 32767, 32767, True)
+  assert bad_fields(monkeypatch, -40000) == (-40000., -32768, -32768, -32768, True)
+
+
+@needs_cluster_schema
+def test_apply_fraction_never_raises(monkeypatch):
+  assert bad_fields(monkeypatch, 60.7) == (pytest.approx(60.7), 60, 60, 60, True)
+
+
+@needs_cluster_schema
+def test_apply_none_writes_no_fields(monkeypatch):
+  assert bad_fields(monkeypatch, None) == vc.NO_FIELDS
+
+
+@needs_cluster_schema
+def test_apply_normal():
+  hud = car.CarControl.HUDControl.new_message()
+  vc.apply_cluster_fields(hud, plan(CURVE, 45, Source.lead1, True), radar(12., True), None, NOW, NOW, model(0.1))
+  assert (hud.leadDistance, hud.naviEventType, hud.naviEventSpeed, hud.leadLimiting) == (12., vc.EVENT_CURVE, -45, True)

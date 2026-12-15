@@ -1,6 +1,6 @@
 """VW MEB (ID.4) instrument cluster events, the carrotpilot cluster display on kovapilot's own inputs.
 
-opendbc (geniuth/opendbc id4-carrot-meb, volkswagen/mebutils.py MebClusterEvents) turns these hudControl fields into ACC_19:
+opendbc (volkswagen/mebutils.py MebClusterEvents) turns these hudControl fields into ACC_19:
 - leadDistance: radarState leadOne.dRel while it is present (the real distance on the cluster), else 0
 - naviSpeedLimit: the speed camera / section limit openpilot slows for (longitudinalPlan.kovaLimitReason 1 or 2, its
   kovaLimitTargetKph) -> the speed sign with "ahead"
@@ -34,10 +34,24 @@ CURVE_LOOKAHEAD_S = 6.0  # the model's yaw rate over this long gives the curve d
 LEAD_SOURCES = ("lead0", "lead1", "lead2")
 
 
+CLUSTER_FIELDS = ("leadDistance", "naviSpeedLimit", "naviEventType", "naviEventSpeed", "leadLimiting")
+
+
+def cluster_schema_present() -> bool:
+  """True when the pinned opendbc car.capnp has the HUDControl cluster fields (an older opendbc leaves this off)."""
+  try:
+    from opendbc.car.structs import car
+    fields = set(car.CarControl.HUDControl.schema.fieldnames)
+  except (AttributeError, ImportError):
+    return False
+  return all(name in fields for name in CLUSTER_FIELDS)
+
+
 def vw_meb_cluster_enabled(CP) -> bool:
   try:
     from opendbc.car.volkswagen.values import VolkswagenFlags
-    return CP.brand == "volkswagen" and bool(CP.flags & VolkswagenFlags.MEB) and CP.openpilotLongitudinalControl
+    return (CP.brand == "volkswagen" and bool(CP.flags & VolkswagenFlags.MEB) and CP.openpilotLongitudinalControl
+            and cluster_schema_present())
   except (AttributeError, ImportError):
     return False
 
@@ -81,6 +95,35 @@ def cluster_fields(plan, radar_state, navigation, navigation_mono_ns: int, now_n
     return _cluster_fields(plan, radar_state, navigation, navigation_mono_ns, now_ns, model)
   except (AttributeError, TypeError, ValueError, OverflowError):
     return NO_FIELDS
+
+
+INT16_MIN, INT16_MAX = -32768, 32767
+
+
+def _int16(value) -> int:
+  return max(INT16_MIN, min(INT16_MAX, int(value)))
+
+
+def _write_fields(hud_control, fields) -> None:
+  lead_distance, speed_limit, event_type, event_speed, lead_limiting = fields
+  values = (float(lead_distance), _int16(speed_limit), _int16(event_type), _int16(event_speed), bool(lead_limiting))
+  (hud_control.leadDistance, hud_control.naviSpeedLimit, hud_control.naviEventType, hud_control.naviEventSpeed,
+   hud_control.leadLimiting) = values
+
+
+def apply_cluster_fields(hud_control, plan, radar_state, navigation, navigation_mono_ns: int, now_ns: int, model) -> None:
+  """Fill the five hudControl cluster fields; never raises (controlsd).
+
+  The Int16 fields are int() then clipped to -32768..32767, leadDistance float(), leadLimiting bool(); a value that
+  still fails (None, NaN, a capnp error) writes NO_FIELDS instead, so a bad input can not stop controlsd every cycle.
+  """
+  try:
+    _write_fields(hud_control, cluster_fields(plan, radar_state, navigation, navigation_mono_ns, now_ns, model))
+  except Exception:
+    try:
+      _write_fields(hud_control, NO_FIELDS)
+    except Exception:
+      pass
 
 
 def _cluster_fields(plan, radar_state, navigation, navigation_mono_ns, now_ns, model):
