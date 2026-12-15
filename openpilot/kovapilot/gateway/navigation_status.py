@@ -19,7 +19,9 @@ _MANEUVERS = {
 NAVIGATION_FRESH_NS = 1_000_000_000  # navcamd publishes kovaNavigation at 5 Hz
 # KovaLink reads navigation.source by these words (road_scene.dart NavigationSource); kovaNavigation names them
 # kovaNaviV2 / kovaNaviLegacy since kova_rename_1202 (janpoo 2026-12-02 2B), the words sent stay byte for byte.
-KOVALINK_SOURCES = {"kovaNaviV2": "carrotV2", "kovaNaviLegacy": "carrotLegacy"}
+# KOVA kova_nmirrorimpl_1215: nMirror2 as the app word KovaLink has for an app without guidance (an unknown word reads as none
+# there, _enumByName); a word of its own needs the KovaLink app first. KOVA: nMirror 는 KovaLink 이 아는 '안내 없는 앱' 말로.
+KOVALINK_SOURCES = {"kovaNaviV2": "carrotV2", "kovaNaviLegacy": "carrotLegacy", "kovaNmirror": "carrotLegacy"}
 SETTING_KEY = "steering.lane_change_mode"
 # setting: the old on / off field for apps before the three modes (on = automatic); mode: the setting itself
 LEGACY_SETTING = {2: "on", 1: "off", 0: "off"}

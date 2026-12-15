@@ -84,7 +84,7 @@ def guided_state():
 
 
 def test_source_numbers_stay_1_and_2():
-  assert dict(log.KovaNavigation.Source.schema.enumerants) == {"none": 0, "kovaNaviV2": 1, "kovaNaviLegacy": 2}
+  assert dict(log.KovaNavigation.Source.schema.enumerants) == {"none": 0, "kovaNaviV2": 1, "kovaNaviLegacy": 2, "kovaNmirror": 3}
 
 
 def test_tmap_app_bytes_unchanged():

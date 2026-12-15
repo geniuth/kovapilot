@@ -17,9 +17,19 @@ Anything else, and every other error (the USB error word, timeouts, exceptions),
 model ('big model failed, fall back to small'). Each held or switched NaN frame leaves one cloudlog.error line (logmessaged
 sends level >= ERROR as errorLogMessage, which the qlog keeps).
 
+KOVA kova_modelholdfast_1215 (janpoo 12/15 08:17:23 'A로 하고'): on 12/15 07:57 (IONIQ 9) the held frame took hold_ms 246, modeld
+stood 0.34 s, 4 camera frames were dropped (frameDropPerc 1.95 %) and 'Driving Model Lagging' disabled. The checks of a NaN frame
+waited for the eGPU three times (memory count, backup count, count after the rollback), each through a copy that tinygrad
+scheduled and linked anew, and the count and rollback programs ran for the first time there. Now StateBackup.check queues the
+three counts and the rollback behind each other and reads them back once (one wait, through a copy compiled once), and every
+program runs once when the backup is made (off the frame loop). The rule (a)-(e), the 60 s, the memory and desire rollback are
+the same; the line now has the time of each step (t_ms) and the number of reads.
+
 큰 모델 NaN 한 장 참기: 정상 장마다 기억칸을 같은 장치(eGPU) 안 여분 버퍼에 복사(기다림 0)·desire 기록도 저장. NaN 장은
 ⓐ 앞 장 정상 ⓑ 직전 정상 100 ms 안 ⓒ 저장본 유한 ⓓ 되돌리기 성공 ⓔ 앞서 참은 NaN 뒤 60초 지남 이 다 맞으면 안 보내고
 되돌린 뒤 큰 모델 계속, 아니면(다른 오류도) 지금처럼 작은 모델. 참을 때·바꿀 때 qlog 한 줄(cloudlog.error).
+12/15: NaN 장 검사를 eGPU 읽기 3번 → 1번으로(세기·되돌리기·다시 세기를 큐에 잇달아 넣고 한 번에 읽음), 처음 돌리기는 켤 때
+미리. 규칙·60초·되돌리기 뜻은 그대로, 글에 단계별 ms(t_ms)·읽기 횟수(reads).
 """
 import json
 import math
@@ -49,13 +59,14 @@ def nonfinite_summary(values: np.ndarray, output_slices: dict[str, slice] | None
           "neginf": int(np.count_nonzero(np.isneginf(flat))), "first": [[i, slice_of(i)] for i in first]}
 
 
-def _view(t):
-  """A tensor of its own on t's buffer: assigning to it writes that buffer and leaves the model's tensor object untouched
-  (the same view modeld makes for its next_* outputs)."""
+def _view(t, start: int = 0, n: int | None = None):
+  """A tensor of its own on t's buffer (n elements from element start, all by default): assigning to it writes that buffer
+  and leaves the model's tensor object untouched (the same view modeld makes for its next_* outputs)."""
   from tinygrad.tensor import Tensor
   from tinygrad.uop.ops import UOp
-  buf = t._buffer()
-  return Tensor(UOp.from_buffer(buf.view(math.prod(t.shape) * t.dtype.itemsize, 0).ensure_allocated(), t.dtype)).reshape(t.shape)
+  buf, size = t._buffer(), math.prod(t.shape) if n is None else n
+  view = UOp.from_buffer(buf.view(size * t.dtype.itemsize, start * t.dtype.itemsize).ensure_allocated(), t.dtype)
+  return Tensor(view).reshape(t.shape if n is None else (n,))
 
 
 def _capture(*tensors):
@@ -69,9 +80,9 @@ class StateBackup:
   """A copy of the model's memory (its state_pairs input buffers) in buffers of its own on the same device, and of prev_desire.
 
   save and restore are captured once, here, off the frame loop: a call only queues the copy on the device behind the work
-  already queued and waits for nothing; nothing moves between the device and the host. The two counts read back one small
-  number per float buffer and so wait for the device: they run on a NaN frame only.
-  기억칸 여분 버퍼(같은 장치): 저장·되돌리기는 장치 큐에 넣기만(기다림 0), 세기는 NaN 장에서만(작은 수 하나 읽음)."""
+  already queued and waits for nothing; nothing moves between the device and the host. check (the NaN frame) queues the counts
+  and the rollback and reads the counts back once; the counts of live_bad/backup_bad read one each.
+  기억칸 여분 버퍼(같은 장치): 저장·되돌리기는 장치 큐에 넣기만(기다림 0), NaN 장 검사는 한 번 읽음(check)."""
 
   def __init__(self, model):
     from tinygrad.dtype import dtypes
@@ -87,12 +98,28 @@ class StateBackup:
     self._restore = _capture(*[_view(live[n]).assign(_view(self.backup[n])) for n in self.names])
     self.float_names = tuple(n for n in self.names if dtypes.is_float(live[n].dtype))  # uint8 images cannot be NaN
 
-    def count(src):
-      return _capture(Tensor.stack(*[_view(src[n]).isfinite().logical_not().cast(dtypes.int32).sum() for n in self.float_names]))
-    self._count_backup = count(self.backup) if self.float_names else None
-    self._count_live = count(live) if self.float_names else None
+    def bad(src):
+      return [_view(src[n]).isfinite().logical_not().cast(dtypes.int32).sum() for n in self.float_names]
+    self._count_backup = _capture(Tensor.stack(*bad(self.backup))) if self.float_names else None
+    self._count_live = _capture(Tensor.stack(*bad(live))) if self.float_names else None
+    # KOVA kova_modelholdfast_1215: the NaN frame's counts land in one small buffer (memory, backup, memory after the rollback),
+    # copied to the host by one copy compiled here / 세 세기를 작은 버퍼 하나에, 호스트로는 한 번(여기서 만든 복사)
+    self._check_before = self._check_after = self._read = None
+    if nf := len(self.float_names):
+      counts = Tensor.zeros(3 * nf, dtype=dtypes.int32, device=live[self.float_names[0]].device).contiguous().realize()
+      self._check_before = _capture(_view(counts, 0, 2 * nf).assign(Tensor.stack(*bad(live), *bad(self.backup))))
+      self._check_after = _capture(_view(counts, 2 * nf, nf).assign(Tensor.stack(*bad(live))))
+      self._read = _capture(counts.to("CPU"))
     self.prev_desire = np.array(model.prev_desire, copy=True)
     self.saves = 0
+    # every program once, here (its first run links it): the backup is the memory, so the rollback writes the same bytes
+    # 처음 돌리기는 여기서(켤 때) — 저장본 = 기억칸이라 되돌리기는 같은 바이트를 씀
+    self._save([], {})
+    self._restore([], {})
+    if self._read is not None:
+      self._check_before([], {})
+      self._check_after([], {})
+      self._read([], {})[0].numpy()
 
   @staticmethod
   def build(model) -> "StateBackup | None":
@@ -110,6 +137,9 @@ class StateBackup:
 
   def restore(self) -> None:
     self._restore([], {})
+    self.restore_desire()
+
+  def restore_desire(self) -> None:
     np.copyto(self.model.prev_desire, self.prev_desire)
 
   def _counts(self, jit) -> dict[str, int]:
@@ -122,6 +152,41 @@ class StateBackup:
 
   def live_bad(self) -> dict[str, int]:
     return self._counts(self._count_live)
+
+  def check(self, rollback: bool, t_ms: dict[str, float]) -> tuple[dict | None, dict | None, dict | None, str | None]:
+    """The NaN frame in one wait (kova_modelholdfast_1215): the counts of the memory and of the backup, then (rollback) the
+    device rollback and the count after it, queued behind each other, read back once. Returns (memory, backup, memory after
+    the rollback (None without one), the failure ('c_count_failed_<error>'/'d_rollback_failed_<error>') or None); the time
+    of each step in t_ms. The device rollback goes ahead of the backup count: when the backup is not finite the big model is
+    left anyway (modeld switches for good), and the host desire record comes back only through restore_desire.
+    NaN 장 검사 한 번 읽기: 세기 → (되돌리기 → 다시 세기) 를 큐에 잇달아 넣고 한 번 읽음, 단계별 ms 는 t_ms 에."""
+    def step(name, fn):
+      t0 = time.perf_counter()
+      try:
+        return fn()
+      finally:
+        t_ms[name] = round((time.perf_counter() - t0) * 1e3, 1)
+    nf, failed = len(self.float_names), None
+    try:
+      if nf:
+        step("count", lambda: self._check_before([], {}))
+    except Exception as e:
+      return None, None, None, f"c_count_failed_{type(e).__name__}"
+    try:
+      if rollback:
+        step("restore", lambda: self._restore([], {}))
+        if nf:
+          step("recheck", lambda: self._check_after([], {}))
+    except Exception as e:
+      failed, rollback = f"d_rollback_failed_{type(e).__name__}", False
+    if not nf:
+      return {}, {}, {} if rollback else None, failed
+    try:
+      got = [int(x) for x in step("read", lambda: self._read([], {})[0].numpy().reshape(-1).tolist())]
+    except Exception as e:
+      return None, None, None, f"c_count_failed_{type(e).__name__}"
+    part = [dict(zip(self.float_names, got[i * nf:(i + 1) * nf], strict=True)) for i in range(3)]
+    return part[0], part[1], part[2] if rollback else None, failed
 
 
 def usb_error(model) -> int | None:
@@ -211,6 +276,55 @@ class OutputHold:
       cloudlog.exception("kova_bigmodelnan: hold check failed, switching to the small model")
       return False
 
+  def _checks(self, backup, why: list[str], t_ms: dict[str, float]) -> tuple[dict | None, dict | None, int]:
+    """(c) and (d) on the backup; returns the memory and backup counts and the reads from the device. A StateBackup reads
+    once (check); a backup without check (a test double) is asked count by count as on 12/14.
+    ⓒ·ⓓ 검사 — StateBackup 은 한 번 읽음(check), check 가 없는 것은 12/14 처럼 하나씩."""
+    def step(name, fn):
+      t0 = time.perf_counter()
+      try:
+        return fn()
+      finally:
+        t_ms[name] = round((time.perf_counter() - t0) * 1e3, 1)
+    if hasattr(backup, "check"):
+      state_bad, backup_bad, after, failed = backup.check(not why, t_ms)
+      reads = 1 if backup.float_names else 0
+      if failed and failed.startswith("c_"):
+        why.append(failed)
+      if backup_bad and any(backup_bad.values()):
+        why.append("c_backup_not_finite")
+      if not why:
+        if failed:
+          why.append(failed)
+        elif after and any(after.values()):
+          why.append("d_rollback_left_nan")
+        else:
+          try:
+            backup.restore_desire()
+          except Exception as e:
+            why.append(f"d_rollback_failed_{type(e).__name__}")
+      return state_bad, backup_bad, reads
+    state_bad = backup_bad = None
+    reads = 0
+    try:
+      state_bad = step("live", backup.live_bad)
+      backup_bad = step("backup", backup.backup_bad)
+      reads = 2
+    except Exception as e:
+      why.append(f"c_count_failed_{type(e).__name__}")
+    if backup_bad and any(backup_bad.values()):
+      why.append("c_backup_not_finite")
+    if not why:
+      try:
+        step("restore", backup.restore)
+        after = step("recheck", backup.live_bad)
+        reads += 1
+        if any(after.values()):
+          why.append("d_rollback_left_nan")
+      except Exception as e:
+        why.append(f"d_rollback_failed_{type(e).__name__}")
+    return state_bad, backup_bad, reads
+
   def _decide(self, model, bad, run_ms: float, smu_frame: bool) -> bool:
     t0, now = time.perf_counter(), self.clock()
     self.nans += 1
@@ -227,20 +341,10 @@ class OutputHold:
     if hold_ago is not None and hold_ago < REPEAT_WINDOW_S:
       why.append("e_within_60s_of_a_held_nan")
     state_bad = backup_bad = None
+    t_ms: dict[str, float] = {}  # KOVA kova_modelholdfast_1215: the time of each step / 단계별 ms
+    reads = 0
     if backup is not None:
-      try:
-        state_bad, backup_bad = backup.live_bad(), backup.backup_bad()
-      except Exception as e:
-        why.append(f"c_count_failed_{type(e).__name__}")
-      if backup_bad and any(backup_bad.values()):
-        why.append("c_backup_not_finite")
-    if not why:
-      try:
-        backup.restore()
-        if any(backup.live_bad().values()):
-          why.append("d_rollback_left_nan")
-      except Exception as e:
-        why.append(f"d_rollback_failed_{type(e).__name__}")
+      state_bad, backup_bad, reads = self._checks(backup, why, t_ms)
     held = not why
     self.prev_bad = True
     if held:
@@ -252,6 +356,6 @@ class OutputHold:
             "hold_ago_s": None if hold_ago is None else round(hold_ago, 1), "smu_frame": smu_frame, "smu_ok": self.smu_ok,
             "gpu_age_s": None if self.smu_time is None else round(now - self.smu_time, 1),
             "gpu": {k: _round(float(v)) for k, v in gpu.items()}, "saves": getattr(backup, "saves", None),
-            "hold_ms": round((time.perf_counter() - t0) * 1e3, 1)}
+            "reads": reads, "t_ms": t_ms, "hold_ms": round((time.perf_counter() - t0) * 1e3, 1)}
     self.log(f"kova_bigmodelnan {'held' if held else 'switch'} " + json.dumps(line, separators=(",", ":")))
     return held

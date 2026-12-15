@@ -98,6 +98,9 @@ class SdiItem:
   kind: str  # camera, rear_camera, section, bump
   speed_kph: float
   distance_m: float  # section: remaining distance to its end
+  # KOVA kova_nmirrorimpl_1215 (janpoo 12/15 13:39:22): a rear camera's hold after it, m, when the app gives one (nMirror2 v2);
+  # None: REAR_CAMERA_HOLD_M. KOVA: 앱이 준 후면 카메라 지난 뒤 유지 거리(없으면 100 m).
+  hold_m: float | None = None
 
 
 @dataclass(frozen=True)
@@ -201,6 +204,7 @@ class Track:
   passed_ns: int | None = None
   cleared: bool = False
   published: bool = False
+  hold_m: float = REAR_CAMERA_HOLD_M  # KOVA kova_nmirrorimpl_1215: SdiItem.hold_m of the last report, else 100 m
 
   def remaining(self, odo_m: float) -> float:
     return self.anchor_distance_m - (odo_m - self.anchor_odo_m)
@@ -208,7 +212,7 @@ class Track:
   def done(self, odo_m: float) -> bool:
     remaining = self.remaining(odo_m)
     if self.kind == "rear_camera":
-      return remaining <= -REAR_CAMERA_HOLD_M
+      return remaining <= -self.hold_m
     if self.kind == "bump":
       return remaining <= BUMP_END_DISTANCE_M
     return remaining <= 0.0
@@ -228,7 +232,8 @@ class EventTracker:
 
   def _new(self, item: SdiItem, now_ns: int, odo_m: float) -> Track:
     self.next_id += 1
-    return Track(f"{item.kind}-{self.next_id}", item.kind, item.speed_kph, odo_m, item.distance_m, now_ns)
+    return Track(f"{item.kind}-{self.next_id}", item.kind, item.speed_kph, odo_m, item.distance_m, now_ns,
+                 hold_m=REAR_CAMERA_HOLD_M if item.hold_m is None else item.hold_m)
 
   def observe(self, items, now_ns: int, odo_m: float) -> None:
     active = [track for track in self.tracks if track.passed_ns is None and not track.cleared]
@@ -252,6 +257,8 @@ class EventTracker:
       else:
         track = best[1]
         track.anchor_odo_m, track.anchor_distance_m = odo_m, item.distance_m
+        if item.hold_m is not None:
+          track.hold_m = item.hold_m
       track.seen_ns, track.reported = now_ns, True
       matched.add(id(track))
     for track in active:

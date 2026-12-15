@@ -2777,6 +2777,7 @@ struct KovaNavigation {
     none @0;
     kovaNaviV2 @1;  # carrot modified TMAP, WebSocket v2 on TCP 7714
     kovaNaviLegacy @2;  # UDP 7706 JSON: cameras only, no guidance here
+    kovaNmirror @3;  # KOVA kova_nmirrorimpl_1215: nMirror2, UDP 3843 JSON: road limit, cameras, sections, bumps; no guidance
   }
 }
 

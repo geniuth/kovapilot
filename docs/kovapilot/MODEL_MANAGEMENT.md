@@ -90,3 +90,19 @@ the rlog (not the qlog). loggerd takes the service table from the build, so the 
 출력 칸 이름, 기억칸 깨짐 개수, eGPU 온도·전력 마지막 값과 몇 초 전인지, 그 장에 SMU 읽기를 했는지, 실행 ms, USB 오류 칸, 까닭). eGPU
 온도·전력(`chestnutGpuState`, SMU 10초마다 읽고 10 Hz 보냄)은 이제 rlog 에 남는다(qlog 에는 없음). loggerd 는 빌드 때의 서비스 표를
 쓰므로 콤마에서 다음 빌드 뒤부터 기록된다.
+
+### The check of a held frame in one read / 참는 장 검사 한 번 읽기 (kova_modelholdfast_1215)
+
+On 12/15 07:57 (IONIQ 9) a held NaN frame took 246 ms (`hold_ms`): modeld stood 0.34 s, 4 camera frames were dropped
+(frameDropPerc 1.95 %) and 'Driving Model Lagging' disabled. The checks of a NaN frame waited for the eGPU three times (memory
+count, copy count, count after the rollback), each through a copy tinygrad scheduled and linked anew, and the count and rollback
+programs ran for the first time there. Now the three counts and the rollback are queued behind each other and read back once
+through a copy compiled when the backup is made, and every program runs once then (off the frame loop). The rule (a)-(e), the
+60 s and the rollback are the same. The line now has `reads` (device reads in the check) and `t_ms` (count, restore, recheck,
+read: the time of each step) before `hold_ms`.
+
+12/15 07:57(IONIQ 9) 참은 NaN 장 검사가 246 ms(`hold_ms`) 걸려 modeld 가 0.34초 멈추고 카메라 4장을 버려(frameDropPerc 1.95 %)
+'Driving Model Lagging' 으로 꺼졌다. 검사가 eGPU 를 세 번 기다렸고(기억칸 세기·저장본 세기·되돌린 뒤 세기, 매번 새로 짜는 복사),
+세기·되돌리기 프로그램도 그 장에서 처음 돌았다. 이제 세 세기와 되돌리기를 큐에 잇달아 넣고 한 번에 읽으며(저장본 만들 때 짠
+복사), 모든 프로그램은 켤 때 한 번 미리 돈다. 규칙 ⓐ~ⓔ·60초·되돌리기는 그대로. 글에 `reads`(검사 중 읽기 횟수)·`t_ms`(count·
+restore·recheck·read 단계별 ms)가 `hold_ms` 앞에 붙는다.
