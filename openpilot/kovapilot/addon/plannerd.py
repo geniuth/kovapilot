@@ -13,6 +13,7 @@ import time
 from openpilot.common.constants import CV
 from openpilot.common.swaglog import cloudlog
 from openpilot.kovapilot.bridges.camera_runtime import (BUMP_KIND, CAMERA_BATCH_LIMIT, CAMERA_EVENT_SERVICE, CAMERA_KIND, CAMERA_MIN_FINISH_M,
+                                                      CAMERA_APPROACH_START_M,
                                                       ROAD_LIMIT_KIND, ROAD_LIMIT_SOURCE, CameraRuntime, LiveProfiles,
                                                       camera_cruise_speed, profile_switches, publish_plannerd_profiles,
                                                       read_profiles, road_limit_switch)
@@ -97,7 +98,9 @@ def _plannerd_addon(CP, params, sm):
     return CameraRuntime(profile, decel_limit_mps2=-A_CRUISE_MIN, jerk_limit_mps3=min(J_CRUISE_VALS),
                          response_time_s=CRUISE_ACCEL_RESPONSE_TIME + delay, estimated_distance_sources=estimated_distance_sources,
                          kind=kind, min_finish_m=CAMERA_MIN_FINISH_M if camera_kind else 0.0,
-                         max_decel_mps2=-A_SPEED_CAP_MIN if camera_kind else None) if profile and isfinite(delay) and delay >= 0.0 else None
+                         max_decel_mps2=-A_SPEED_CAP_MIN if camera_kind else None,
+                         # KOVA camera ramp: speed cameras from 600 m, evenly down to 100 m before (camera_runtime)
+                         approach_start_m=CAMERA_APPROACH_START_M if camera_kind else None) if profile and isfinite(delay) and delay >= 0.0 else None
 
   camera = speed_runtime(CAMERA_KIND, {VEHICLE_SOURCE: STOCK_NAVI_DECEL_MPS2})
   road_limit = speed_runtime(ROAD_LIMIT_KIND, {ROAD_LIMIT_SOURCE: STOCK_NAVI_DECEL_MPS2})

@@ -49,6 +49,12 @@ class Approach:
   min_finish_m: float = 0.0
   max_decel_mps2: float | None = None
   hurried: bool = False
+  # KOVA camera ramp (geniu 2026-12-16): with approach_start_m (speed cameras with a measured distance) every profile
+  # starts its approach once the camera is this close (at once when first reported closer, earlier when -decel_limit_mps2 needs
+  # more room) and spreads the slowdown evenly down to the latest finish (min_finish_m), in place of the profile's early finish
+  # (profile 1: 75 % / profile 2: 50 % of the first reported distance) that cut the speed in a short stretch. None: as before.
+  # KOVA: 과속 카메라는 프로필과 상관없이 600 m 부터(더 가까이에서 처음 받으면 바로) 카메라 100 m 앞까지 고르게 천천히 줄임.
+  start_max_m: float | None = None
   limit_ramp: SpeedRamp | None = None
   # Inside a section zone (a section event at distance 0) the ramp moves on with the time since it started (ramp_ns), there being no
   # point ahead to measure; entry_cap_mps: the cap of the section approach this one takes over from (a new limit in the zone), where
@@ -64,7 +70,9 @@ class Approach:
     start_mps = ego_mps if self.entry_cap_mps is None else min(ego_mps, self.entry_cap_mps)
     if self.ramp is None and self.min_finish_m > 0.0 and not self.estimated_distance and not self.hurried:
       self._hurry_if_short(distance_m, start_mps)
-    finish_m = target_distance(3 if self.estimated_distance or self.hurried else profile, self.initial_distance_m, self.target_mps)
+    spread = self.start_max_m is not None and not self.estimated_distance and not self.in_section  # KOVA camera ramp
+    finish_m = target_distance(3 if self.estimated_distance or self.hurried or spread else profile, self.initial_distance_m,
+                               self.target_mps)
     if not self.estimated_distance:
       finish_m = max(finish_m, self.min_finish_m)
     if self.last_sample_ns is not None and self.was_over_target:
@@ -78,7 +86,12 @@ class Approach:
       reserve_m = ego_mps * self.response_time_s if ego_mps > self.target_mps else 0.0
       minimum = speed_ramp(max(start_mps, self.target_mps), self.target_mps, self.decel_limit_mps2, max_jerk_mps3=self.jerk_limit_mps3)
       # Allow one model update of travel to avoid crossing the calculated start between frames.
-      if profile == 1 or self.estimated_distance or self.hurried or distance_m <= finish_m + reserve_m + minimum.distance_m + ego_mps * 0.05:
+      latest_start_m = finish_m + reserve_m + minimum.distance_m + ego_mps * 0.05
+      if spread:
+        start_now = self.hurried or distance_m <= max(self.start_max_m, latest_start_m)  # KOVA camera ramp
+      else:
+        start_now = profile == 1 or self.estimated_distance or self.hurried or distance_m <= latest_start_m
+      if start_now:
         self.start_distance_m = distance_m
         self.response_distance_m = reserve_m
         self.ramp_ns = now_ns
@@ -174,9 +187,10 @@ class Recovery:
 class CameraShadow:
   def __init__(self, profile: int, *, decel_limit_mps2: float = PROFILE_ACCEL_MPS2, jerk_limit_mps3: float = PROFILE_JERK_MPS3,
                response_time_s: float = 0.0, estimated_distance_sources: dict[str, float] | None = None,
-               min_finish_m: float = 0.0, max_decel_mps2: float | None = None):
+               min_finish_m: float = 0.0, max_decel_mps2: float | None = None, approach_start_m: float | None = None):
     self.profile = profile
     self.decel_limit_mps2 = decel_limit_mps2
+    self.approach_start_m = approach_start_m  # KOVA camera ramp: Approach.start_max_m of every approach (None: as before)
     # KOVA kova_camdecelfix_1207: Approach.min_finish_m / max_decel_mps2 of every approach (0 / None: as before), and this
     # frame's approach caps (source, cap, planned deceleration) for approach_decel.
     self.min_finish_m = min_finish_m
@@ -246,7 +260,8 @@ class CameraShadow:
         plan = self.approaches[event_id] = Approach(initial_m, winner.target_mps, self.decel_limit(winner.source),
                                                     self.jerk_limit_mps3, self.response_time_s,
                                                     estimated_distance=winner.source in self.estimated_distance_sources,
-                                                    min_finish_m=self.min_finish_m, max_decel_mps2=self.max_decel_mps2)
+                                                    min_finish_m=self.min_finish_m, max_decel_mps2=self.max_decel_mps2,
+                                                    start_max_m=self.approach_start_m)
         # A section event at distance 0: the car is inside the zone (Approach.in_section).
         # KOVA kova_sectentry_1208 (janpoo 12/08 08:39:13 '1. B'): 거리 0 구간 이벤트 = 구간 안 — 시간으로 내려가는 다가가기.
         if initial_m == 0.0 and event_id.startswith(SECTION_EVENT_PREFIXES):

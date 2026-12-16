@@ -290,7 +290,8 @@ def test_bumps_road_limits_and_stock_navigation_as_before():
   source = (Path(__file__).resolve().parents[2] / "kovapilot" / "addon" / "plannerd.py").read_text()
   assert "camera_kind = kind == CAMERA_KIND" in source
   assert "kind=kind, min_finish_m=CAMERA_MIN_FINISH_M if camera_kind else 0.0," in source
-  assert "max_decel_mps2=-A_SPEED_CAP_MIN if camera_kind else None) if profile and isfinite(delay) and delay >= 0.0 else None" in source
+  assert "max_decel_mps2=-A_SPEED_CAP_MIN if camera_kind else None," in source
+  assert "approach_start_m=CAMERA_APPROACH_START_M if camera_kind else None) if profile and isfinite(delay) and delay >= 0.0 else None" in source
   assert CAMERA_MIN_FINISH_M == 100.0 and -A_SPEED_CAP_MIN == 1.2
   assert "min_finish_m" in inspect.signature(CameraRuntime.__init__).parameters
 

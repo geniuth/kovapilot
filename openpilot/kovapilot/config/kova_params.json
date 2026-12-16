@@ -475,8 +475,8 @@
       "defaultValue": 0,
       "title": {"ko": "카메라 감속 프로필", "en": "Speed camera profile"},
       "description": {
-        "ko": "카메라 목표속도 도달 지점과 통과 후 복귀 성향을 설정합니다. 주행 중에도 바로 적용됩니다(지금 줄이고 있는 지점이 끝난 뒤부터).",
-        "en": "Selects where to reach the camera target speed and how quickly to resume after passing. Applies at once, also while driving (after the point that slows the car now)."
+        "ko": "앱(TMAP) 과속 카메라는 프로필과 상관없이 카메라 600 m 앞부터(더 가까이에서 처음 알려 주면 바로) 100 m 앞까지 고르게 천천히 줄이고, 프로필은 통과 후 복귀 성향을 정합니다. 순정 내비 경고는 받자마자 줄입니다. 주행 중에도 바로 적용됩니다(지금 줄이고 있는 지점이 끝난 뒤부터).",
+        "en": "Speed cameras the navigation app (TMAP) reports are slowed for evenly from 600 m before the camera (at once when first reported closer) down to 100 m before it, whatever the profile; the profile selects how quickly to resume after passing. The stock navigation warning slows down at once. Applies at once, also while driving (after the point that slows the car now)."
       },
       "access": "readWrite",
       "risk": "control",
