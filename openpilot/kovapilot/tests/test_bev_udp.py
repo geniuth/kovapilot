@@ -138,9 +138,10 @@ def _camera_event(event_id, state, distance_m, kph):
 
 
 def _camera_events(*events):
-  message = messaging.new_message("kovaCameraEvents", len(events))
+  message = messaging.new_message("kovaCameraEvents")
+  batch = message.kovaCameraEvents.init("events", len(events))  # as navcamd builds it
   for i, event in enumerate(events):
-    message.kovaCameraEvents[i] = event
+    batch[i] = event
   return message.kovaCameraEvents
 
 
