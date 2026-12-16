@@ -272,8 +272,9 @@ class CameraTracker:
   def __init__(self):
     self.items = {}  # eventId -> [kind, limit kph, distance m, time s]
 
-  def feed(self, events, now):
-    for event in list(events or []):
+  def feed(self, batch, now):
+    """batch: a kovaCameraEvents message (custom.KovaCameraEvents, the list is its events field)."""
+    for event in list(_get(batch, "events", []) or []):
       event_id = str(_get(event, "eventId", "") or "")
       kind = event_id.rsplit("-", 1)[0]
       if kind not in CAMERA_KINDS and kind != BUMP_KIND:
@@ -610,7 +611,7 @@ def main():
         strs = messaging.drain_sock_raw(can_sock, wait_for_one=False)
         if strs:
           stock.feed(can_capnp_to_list(strs), started)
-        if sm.recv_frame["modelV2"] > last_model_frame and sm.seen["carState"]:
+        if sm.recv_frame["modelV2"] > last_model_frame and sm.seen["modelV2"] and sm.seen["carState"]:
           last_model_frame = sm.recv_frame["modelV2"]
           msgs = {name: sm[name] for name in SERVICES if sm.seen[name]}
           gps = gps_fields(msgs, time.monotonic_ns(), {n: sm.logMonoTime[n] for n in ("gpsLocationExternal", "gpsLocation")})
