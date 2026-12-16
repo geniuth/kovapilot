@@ -19,6 +19,14 @@ function agnos_init {
     if "$AGNOS_PY" --verify "$MANIFEST"; then
       sudo reboot
     fi
+    # KOVA kova_datatmp_1216: the updater is one nuitka file that unpacks itself under /data/tmp
+    # (tools/release/pack.sh --onefile-tempdir-spec). A /data/tmp left owned by root (janpoo's comma
+    # going from AGNOS 20.6 to 20.8, 2026-12-16) makes every start fail with "failed to open ... for
+    # writing", so the AGNOS update never shows. Give /data/tmp back to comma first.
+    if [ -d /data/tmp ] && [ ! -w /data/tmp ]; then
+      echo "/data/tmp is not writable, giving it to comma for the AGNOS updater"
+      sudo chown comma:comma /data/tmp || echo "Could not give /data/tmp to comma"
+    fi
     while true; do
       "$DIR/openpilot/common/hardware/comma/updater" "$AGNOS_PY" "$MANIFEST"
     done
