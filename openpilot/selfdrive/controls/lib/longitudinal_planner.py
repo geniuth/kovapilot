@@ -5,7 +5,6 @@ import numpy as np
 
 import openpilot.cereal.messaging as messaging
 from opendbc.car.interfaces import ACCEL_MIN, ACCEL_MAX
-from openpilot.cereal import log
 from openpilot.common.constants import CV
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import DT_MDL
@@ -22,6 +21,7 @@ from openpilot.kovapilot.longitudinal.stock_plan import stock_plan_only  # KOVA 
 from openpilot.kovapilot.longitudinal.stock_plan import decel_targets  # KOVA kova_tesladecelimpl_1211: 감속 쪽은 콤마 종방향 차 전부
 from openpilot.kovapilot.longitudinal.limit_display import LimitDisplay  # KOVA kova_limithudimpl_1211: 제한 동안 콤마 화면 목표·까닭
 from openpilot.selfdrive.modeld.constants import ModelConstants
+from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost  # KOVA id4-meb: upstream v1.0 AccelBoost (geniu 2026-12-16)
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, LongitudinalPlanSource
@@ -43,7 +43,6 @@ A_SPEED_CAP_MIN = -1.2
 # (cap - v_ego) / this time so the car levels at the cap instead of swinging over it.
 SPEED_CAP_SETTLE_TIME = 3.0
 CRUISE_ACCEL_RESPONSE_TIME = 1.0
-AGGRESSIVE_ACCEL_BOOST = 0.1  # m/s^2
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
 # KOVA: these speed caps are released at the cruise jerk limit when their input stops counting (under 3 m/s, stale)
 SLOW_RELEASE_SOURCES = ("curve", "nav_turn")
@@ -109,6 +108,7 @@ class LongitudinalPlanner:
     self.lane_change_plan = None
     self.free_raise = FreeRoadRaise(dt)
     self.model_yield = ModelYield(dt)  # KOVA id4-meb model yield (geniu 2026-12-15)
+    self.accel_boost = AccelBoost(dt)  # KOVA id4-meb: upstream v1.0 AccelBoost (geniu 2026-12-16)
     self.stopped_lead_brake = StoppedLeadBrake(dt)  # KOVA kova_stopaeb2_1206 E1
     self.stopped_lead_braking = False
     self.stopped_lead_release = BrakeRelease(dt)  # KOVA kova_e1side_1206: E1 released over 0.2 s
@@ -161,6 +161,7 @@ class LongitudinalPlanner:
       self.output_a_target = np.clip(sm['carState'].aEgo, ACCEL_MIN, ACCEL_MAX)
       self.a_cruise = self.output_a_target
       self.curve_speed.reset()
+      self.accel_boost.reset()
       self.a_lane_change_raise = None
 
     # KOVA: fit the speed to the gap in the target lane while the turn signal waits (kovapilot/longitudinal/lane_change_speed.py)
@@ -200,9 +201,12 @@ class LongitudinalPlanner:
                               [LIMIT_COST, LIMIT_COST, LIMIT_COST, DANGER_ZONE_COST])
     if self.CP.openpilotLongitudinalControl:
       self.mpc.set_cur_state(self.v_desired_filter.x, self.output_a_target)
+      # KOVA id4-meb (geniu 2026-12-16): upstream v1.0 #39445 - the MPC follows the model's predicted lead acceleration, fused with
+      # radar and falling back to radar when it needs hard braking. KOVA: MPC 가 모델이 예측한 앞차 가속을 레이더와 섞어 따라감.
+      self.mpc.update(sm['modelV2'], sm['radarState'], personality=personality)
     else:
       self.mpc.set_cur_state(v_ego, sm['carState'].aEgo)
-    self.mpc.update(sm['radarState'], personality=personality)
+      self.mpc.update(None, sm['radarState'], personality=personality)
 
     self.v_desired_trajectory = np.interp(CONTROL_N_T_IDX, T_IDXS_MPC, self.mpc.v_solution)
     self.a_desired_trajectory = np.interp(CONTROL_N_T_IDX, T_IDXS_MPC, self.mpc.a_solution)
@@ -231,10 +235,10 @@ class LongitudinalPlanner:
     output_should_stop_mpc = should_stop(v_ego, output_a_target_mpc)
     curve_offset = self.curve_speed.update(sm['modelV2'], sm['vehicleParameters'].roll)
     output_a_target_e2e = sm['modelV2'].action.desiredAcceleration + curve_offset
-    if personality == log.LongitudinalPersonality.aggressive:
-      speed_scale = np.interp(v_ego, [5.0, 10.0], [0.0, 1.0])
-      accel_scale = np.interp(output_a_target_e2e, [-1.0, -0.5], [0.0, 1.0])
-      output_a_target_e2e += AGGRESSIVE_ACCEL_BOOST * speed_scale * accel_scale
+    # KOVA id4-meb (geniu 2026-12-16): upstream v1.0 AccelBoost in place of the aggressive-only 0.1 m/s^2: with the plan running
+    # ahead of the current speed, standard +0.15 and 10 % / aggressive +0.3 and 20 % of the model's acceleration, relaxed none.
+    # KOVA: 업스트림 v1.0 AccelBoost - 앞이 트이면 표준 +0.15·10 %, 공격 +0.3·20 %, 여유 0 (예전 공격 0.1 대신).
+    output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset)
     output_should_stop_e2e = sm['modelV2'].action.shouldStop
     output_a_target_e2e = self.update_lane_change_raise(v_ego, output_a_target_e2e)
 

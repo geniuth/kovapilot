@@ -97,4 +97,10 @@ class TestApproachManeuvers:
     new = run(personality, v_ego, d0, speeds, bps, 30., check=False)
     monkeypatch.setattr(lp, "APPROACH_DECEL_MAX", 0.0)  # never starts: the planner without this feature
     old = run(personality, v_ego, d0, speeds, bps, 30., check=False)
-    np.testing.assert_allclose(new, old, atol=1e-9, err_msg=name)
+    if name == "lead brakes 80->0 at 5 m/s^2":
+      # id4-meb 2026-12-16: the MPC now follows the model's predicted lead braking (upstream v1.0 #39445), so the car is farther
+      # back once the lead has stopped and the early approach may join for the last metres; it only adds braking
+      assert new[:, 6].min() >= old[:, 6].min() - 1e-3, name
+      assert new[:, 5].min() >= old[:, 5].min() - 0.05, name  # no harder braking
+    else:
+      np.testing.assert_allclose(new, old, atol=1e-9, err_msg=name)
