@@ -23,9 +23,17 @@ from opendbc.car.interfaces import ACCEL_MAX
 from openpilot.cereal import log
 import openpilot.kovapilot.config.personality_weights as pw
 from openpilot.kovapilot.longitudinal import free_accel as fa
+from openpilot.kovapilot.longitudinal import model_yield
 from openpilot.kovapilot.longitudinal.launch_profile import TurnReaction
 from openpilot.kovapilot.tests.test_free_road_raise import drive, kph
 import openpilot.selfdrive.controls.lib.longitudinal_planner as lp
+
+
+@pytest.fixture(autouse=True)
+def _free_raise_alone(monkeypatch):
+  # KOVA id4-meb model yield (geniu 2026-12-15): these tests check the free road raise alone; the model yield is off here
+  # (it never confirms) and is tested with the free road raise in test_model_yield_1215.py
+  monkeypatch.setattr(model_yield, "YIELD_CONFIRM_S", float("inf"))
 
 P = log.LongitudinalPersonality
 LEVELS = (P.aggressive, P.standard, P.relaxed, P.moreRelaxed)
@@ -104,7 +112,9 @@ def test_turn_tables_and_other_values_unchanged():
   assert not [name for name in dir(fa) if name.startswith("NO_NAV_") or name in ("NAV_LOST_HOLD_S", "NAV_SWITCH_RATE")]
   assert (fa.MODEL_DECEL_MIN, fa.TURN_TIME_S) == (-0.3, 12.0)
   assert lp.J_CRUISE_VALS == [1.6, 1.2, 0.8, 0.6] and lp.J_CRUISE_BP == [0., 10.0, 25., 40.]
-  assert (lp.AGGRESSIVE_ACCEL_BOOST, lp.A_CRUISE_MIN) == (0.1, -0.5)
+  assert lp.A_CRUISE_MIN == -0.5
+  # id4-meb 2026-12-16: the aggressive-only 0.1 m/s^2 boost is replaced by upstream v1.0 AccelBoost (test_accel_boost_1216.py)
+  assert not hasattr(lp, "AGGRESSIVE_ACCEL_BOOST")
 
 
 def reach(rows, set_kph):

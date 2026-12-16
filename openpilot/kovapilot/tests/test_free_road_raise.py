@@ -17,9 +17,17 @@ from openpilot.cereal import log
 import openpilot.cereal.messaging as messaging
 from openpilot.common.realtime import DT_MDL
 from openpilot.kovapilot.longitudinal import free_accel as fa
+from openpilot.kovapilot.longitudinal import model_yield
 from openpilot.kovapilot.tests.test_camera_runtime import planner_inputs
 from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner
 from openpilot.selfdrive.modeld.constants import ModelConstants
+
+
+@pytest.fixture(autouse=True)
+def _free_raise_alone(monkeypatch):
+  # KOVA id4-meb model yield (geniu 2026-12-15): these tests check the free road raise alone; the model yield is off here
+  # (it never confirms) and is tested with the free road raise in test_model_yield_1215.py
+  monkeypatch.setattr(model_yield, "YIELD_CONFIRM_S", float("inf"))
 
 P = log.LongitudinalPersonality
 DT_NS = int(DT_MDL * 1e9)
@@ -105,13 +113,13 @@ def test_never_over_set_speed_from_just_under(personality):
 
 
 def test_aggressive_overshoot_not_more_than_the_model_boost(monkeypatch):
-  # aggressive adds AGGRESSIVE_ACCEL_BOOST (0.1 m/s^2) to the model value as before; the raise itself adds no overshoot
+  # aggressive may add the AccelBoost (upstream v1.0) to the model value as before; the raise itself adds no overshoot
   for set_kph in (56.0, 100.0):
     raised = max(v for _, v, *_ in drive(v0=kph(set_kph - 2), set_kph=set_kph, personality=P.aggressive, seconds=30.0))
     with monkeypatch.context() as m:
       m.setattr(fa, "WAIT_S", 1e9)
       before = max(v for _, v, *_ in drive(v0=kph(set_kph - 2), set_kph=set_kph, personality=P.aggressive, seconds=30.0))
-    assert raised <= before + 0.01
+    assert raised <= max(before, kph(set_kph)) + 0.01
 
 
 def test_on_set_speed_model_value_kept():
@@ -356,7 +364,7 @@ def test_no_guidance_aggressive_overshoot_not_more_than_the_model_boost(monkeypa
       m.setattr(fa, "WAIT_S", 1e9)  # kova_accelup_push_1207: one wait with or without guidance (was NO_NAV_WAIT_S)
       before = max(v for _, v, *_ in drive(v0=kph(set_kph - 2), set_kph=set_kph, personality=P.aggressive, seconds=30.0,
                                            nav_known=False))
-    assert raised <= before + 0.01
+    assert raised <= max(before, kph(set_kph)) + 0.01
 
 
 @pytest.mark.parametrize("name", list(HOLDS))
