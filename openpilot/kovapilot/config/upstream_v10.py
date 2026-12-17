@@ -12,7 +12,13 @@ DM_SLEEP_LOCKOUT = False
 
 # asked 1: comma AccelBoost (#39248, #39440: standard +0.15 m/s^2 and 10 % of the model's acceleration on a clear road, aggressive +0.3 and 20 %).
 # Off: the master-jh aggressive boost (+0.1 m/s^2). KOVA: 빈 길 가속 올림(끔 = 옛 공격 +0.1).
-ACCEL_BOOST = False
+# On since geniu 2026-12-17 (12/16 drive: still slow to accelerate with no lead; '순정버전하고 똑같이 세팅해줘', '빈 길 가속까지 순정').
+ACCEL_BOOST = True
+
+# geniu 2026-12-17 (with ACCEL_BOOST, '빈 길 가속까지 순정'): comma 1.0 has no free road raise; the clear road acceleration is the
+# model's plus AccelBoost. On: our free road raise (kovapilot/longitudinal/free_accel.py: 3 s wait, then 0.6 m/s^3 up to 1.0 / 0.7 /
+# 0.55 / 0.45 m/s^2 towards the set speed) stays off. Off: as master-jh. KOVA: 빈 길 올림(3초 대기 뒤 천천히) 끔 = 콤마 1.0 처럼.
+NO_FREE_ROAD_RAISE = True
 
 # asked 2: comma relaxed gap 1.45 s like standard (#39440). Off: ours, relaxed 1.75 s (2.0 / 1.75 / 1.45 / 1.25 for the four levels).
 # KOVA: 여유 간격 1.45초(끔 = 우리 1.75초).

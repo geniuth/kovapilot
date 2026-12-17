@@ -60,6 +60,12 @@ OLD_ROAD_LIMIT_SYNC_DESCRIPTION = {"ko": "".join((
 # KOVA kova_teslasettingsimpl_1212 (janpoo 12/12 12:28:02 '3.메시지는 바꾸고', 14:17:39 승인 1581178197377159190): the Tesla lines of three
 # descriptions as (the text of before, the text now); the 4b091e360 hash is looked at with them undone too.
 # KOVA kova_teslasettingsimpl_1212: 설명 글 셋의 테슬라 줄(옛 글, 새 글) — 해시 볼 때 되돌림
+# KOVA camera ramp (geniu 2026-12-16): the speed camera profile description before d8e28e1cf. KOVA: 그 전 카메라 프로필 설명
+OLD_CAMERA_PROFILE_DESCRIPTION = {
+  "ko": "카메라 목표속도 도달 지점과 통과 후 복귀 성향을 설정합니다. 주행 중에도 바로 적용됩니다(지금 줄이고 있는 지점이 끝난 뒤부터).",
+  "en": " ".join(("Selects where to reach the camera target speed and how quickly to resume after passing. Applies at once, also while",
+                  "driving (after the point that slows the car now).")),
+}
 OLD_TESLA_TEXT_1212 = {
   "engagement.lane_departure_haptic": {
     "ko": ("".join(("다음 시동부터 적용됩니다. 지원 차량(현대·기아 CAN FD 각도 조향)",
@@ -125,7 +131,8 @@ def _by_key(catalog):
 
 # KOVA kova_teslanavlimitimpl_1211 (janpoo 10:35:47 '1. A'): undo_road_limit_sync: also undo this change (for the hash). KOVA: 해시 볼 때 되돌림
 def old_catalog(undo_road_limit_sync=False, undo_tesla_text=False,  # KOVA kova_teslasettingsimpl_1212: + undo_tesla_text
-                undo_mobile_camera=False):  # KOVA kova_mobilecam_1215: + undo_mobile_camera
+                undo_mobile_camera=False,  # KOVA kova_mobilecam_1215: + undo_mobile_camera
+                undo_camera_ramp=False):  # KOVA camera ramp (geniu 2026-12-16): + undo_camera_ramp
   """The 4b091e360 catalog: today's with the hold back in its place (order 121, the automatic turn signal 2 before the lane change 2)
   and its old title (also in the labs switch's dependency on it); OLD_CATALOG_SHA256 holds it to those bytes."""
   old = deepcopy(RAW)
@@ -154,6 +161,9 @@ def old_catalog(undo_road_limit_sync=False, undo_tesla_text=False,  # KOVA kova_
   if undo_mobile_camera:
     old["settings"] = [setting for setting in old["settings"] if setting["key"] != "navigation.mobile_camera_slowdown"]
     by_key["navigation.road_speed_limit_lower"]["order"], by_key["navigation.speed_bump_profile"]["order"] = 121, 122
+  # KOVA camera ramp (geniu 2026-12-16): also undo the speed camera profile description (for the hash). KOVA: 카메라 프로필 설명도 되돌림
+  if undo_camera_ramp:
+    by_key["navigation.speed_camera_profile"]["description"] = deepcopy(OLD_CAMERA_PROFILE_DESCRIPTION)
   return old
 
 
@@ -165,7 +175,9 @@ def test_0_the_old_catalog_is_4b091e360():
   # KOVA kova_teslanavlimitimpl_1211 (janpoo 10:35:47 '1. A'): the same 4b091e360 hash with the road limit sync change undone too. KOVA: 같은 해시
   # KOVA kova_teslasettingsimpl_1212: and the Tesla description lines undone. KOVA: 테슬라 설명 줄도 되돌려 같은 해시
   # KOVA kova_mobilecam_1215: and the mobile camera slowdown undone. KOVA: 이동식 카메라 감속도 되돌려 같은 해시
-  assert _sha(old_catalog(undo_road_limit_sync=True, undo_tesla_text=True, undo_mobile_camera=True)) == OLD_CATALOG_SHA256
+  # KOVA camera ramp (geniu 2026-12-16): and the speed camera profile description undone. KOVA: 카메라 프로필 설명도 되돌려 같은 해시
+  assert _sha(old_catalog(undo_road_limit_sync=True, undo_tesla_text=True, undo_mobile_camera=True,
+                          undo_camera_ramp=True)) == OLD_CATALOG_SHA256
   assert _sha(RAW) != OLD_CATALOG_SHA256
   assert RAW == CATALOG  # the bundled catalog is the file as it is
 

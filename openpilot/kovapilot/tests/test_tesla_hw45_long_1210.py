@@ -37,6 +37,15 @@ from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import J_EGO
 from openpilot.selfdrive.controls.lib.longitudinal_planner import A_CRUISE_MIN, LongitudinalPlanner
 from openpilot.selfdrive.selfdrived.events import ET, EVENTS
 from openpilot.selfdrive.selfdrived.state import StateMachine
+from openpilot.kovapilot.config import upstream_v10  # geniu 2026-12-17: the master-jh free road switches below
+
+
+@pytest.fixture(autouse=True)
+def _master_jh_free_road(monkeypatch):
+  # geniu 2026-12-17: these check our free road raise (and the old aggressive +0.1), which upstream_v10 now turns off for comma
+  # 1.0's AccelBoost; here with the master-jh switches. KOVA: 빈 길 올림 시험은 옛 스위치(AccelBoost 끔·올림 켬)로.
+  monkeypatch.setattr(upstream_v10, "ACCEL_BOOST", False)
+  monkeypatch.setattr(upstream_v10, "NO_FREE_ROAD_RAISE", False)
 
 EventName = log.OnroadEvent.EventName
 P = log.LongitudinalPersonality
