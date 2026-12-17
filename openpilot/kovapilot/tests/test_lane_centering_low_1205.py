@@ -170,9 +170,9 @@ def test_on_or_off_apart_from_the_lane_centering_above():
 # model path and the road curvature moving, faint lines, a turn signal, the driver's steering and steering off. The hashes
 # are of b23d3ee69 lane_centering.py (sha256 c1d047ee29bea025) on the same rows, made by kova_lclowflag_1205 mkpin_lf.py.
 PIN_ALL = {0: "bd6ac795effb7b625168333e6bf4c39fee0105f9e85030b3ffe05395df0b36dd",
-           1: "93699a3b363057873485e29e8ddac85a4de784d8980d46b4a9418151b9aebb4b"}
+           1: "77767a832e9c819153b018cecf054927b53f37914e4707feee7892dab5768852"}  # kova_lcraise_1218: new limits
 PIN_FROM_30 = {0: "f03f9d705c387b8f13dd46f272419fdb7380227a1a111a161faca3cf5fcbfb1d",
-               1: "27e1212babee8286a55ffc152819d481331a1f6476ffd709ea27e81d230faaf3"}
+               1: "14f97702e818d76a7e730d1c3cecb10fc46689cc98e8a204293596bacc749bc9"}  # kova_lcraise_1218: new limits
 PIN_FRAMES = (2400, 981)  # all rows, rows from 30 km/h
 
 

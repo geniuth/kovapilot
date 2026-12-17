@@ -11,12 +11,12 @@ their path about 0.19 m off the lane centre without a lead and 0.32-0.37 m insid
 * I: the car's own offset from the lane centre 5 m ahead (less the bend the car's own curvature puts there), integrated
   (0.02 m/s^2 per m per s, at most 0.08 m/s^2, leaking over 2 s while off), to remove what the model pulls back.
 
-Both in lateral acceleration (curvature x v^2). The sum is capped at 0.15 m/s^2 on a straight road plus 0.15 per m/s^2 of
+Both in lateral acceleration (curvature x v^2). The sum is capped at 0.20 m/s^2 on a straight road plus 0.15 per m/s^2 of
 the road's lateral acceleration (the model's curvature x v^2, counted up to 3 m/s^2). It is smoothed over 0.5 s and may
 change by 0.4 m/s^2 per second (carrot: a correction taken as it came shook at 2-3 Hz, felt as a tapping wheel), and it
 ramps in over 1 s and out over 0.5 s. It acts only above 30 km/h with both ego lane lines at probability 0.5 or more and
-2.6-4.3 m apart, a road gentler than an 80 m radius (50 m with both lines at 0.6 or more), the car within 0.8 m and the
-model's path within 0.6 m (0.9 m in a curve) of the lane centre; with both lines at 0.6 or more a curve accepts 1.5 m of
+2.6-4.3 m apart, a road gentler than an 80 m radius (50 m with both lines at 0.6 or more), the car within 1.0 m and the
+model's path within 0.8 m (0.9 m in a curve) of the lane centre; with both lines at 0.6 or more a curve accepts 1.5 m of
 car and 2.0 m of path offset (these curve allowances grow with the road's lateral acceleration up to 1.5 m/s^2). A jump
 of more than 0.7 m of the lane centre at the car point between two model frames (the model swapping lanes) holds it off
 for 1 s.
@@ -85,15 +85,18 @@ CAR_POINT = 5.
 INTEGRAL_GAIN = 0.02  # m/s^2 of integral per metre of car offset per second
 INTEGRAL_MAX = 0.08
 INTEGRAL_LEAK_S = 2.
-ACCEL_MAX = 0.15
+# KOVA kova_lcraise_1218 (geniu 2026-12-18 '조금 올려줘'): 0.15 -> 0.20, CAR_OFFSET_MAX 0.8 -> 1.0, PATH_OFFSET_MAX 0.6 -> 0.8.
+# ID.4 drives 12/17: the model path sat ~15 cm right of the driver's line, the correction pulled left 46 % of the time
+# (13 % at the 0.15 cap) and gave up at 0.8 m off centre (18:22:35, 100 km/h, a car alongside on the left).
+ACCEL_MAX = 0.20
 STRENGTH_MAX = 2.
 RAMP_IN_S = 1.
 RAMP_OUT_S = 0.5
 LINE_PROB_MIN = 0.5
 WIDTH_MIN = 2.6
 WIDTH_MAX = 4.3
-CAR_OFFSET_MAX = 0.8
-PATH_OFFSET_MAX = 0.6
+CAR_OFFSET_MAX = 1.0
+PATH_OFFSET_MAX = 0.8
 PATH_OFFSET_MAX_CURVE = 0.9
 CURVE_CAP_GAIN = 0.15  # m/s^2 of cap per m/s^2 of the road's lateral acceleration
 CURVE_ACCEL_MAX = 3.

@@ -109,7 +109,8 @@ def test_a_curve_driven_on_its_centre_gets_next_to_nothing():
 
 
 def test_a_path_far_off_the_lane_on_a_straight_is_still_taken_for_bad_lines():
-  assert settle(Centering(), sample(70. / 3.6, straight(-0.8, 0.)), 3.) == 0.
+  # kova_lcraise_1218: past CAR_OFFSET_MAX 1.0 and PATH_OFFSET_MAX 0.8 (it was -0.8 against 0.8 and 0.6)
+  assert settle(Centering(), sample(70. / 3.6, straight(-1.1, 0.)), 3.) == 0.
 
 
 def test_a_centred_path_and_car_get_nothing():
