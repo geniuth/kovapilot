@@ -132,6 +132,40 @@ def test_build_frame_without_stock_or_nav():
   assert "laneT" not in frame and "leadK" not in frame and "nav" not in frame
 
 
+def test_model_fields_show_the_planned_stop():
+  msgs = _msgs()
+  md = msgs["modelV2"]
+  md.velocity.x = [max(0.0, 10.0 - i) for i in range(33)]  # planned speed down to 0 at the 10th point
+  md.action.desiredAcceleration = -1.25
+  md.action.shouldStop = False
+  md.confidence = "yellow"
+  md.big = True
+  md.modelExecutionTime = 0.0423
+  md.init("leadsV3", 3)
+  for i, lead in enumerate(md.leadsV3):
+    lead.prob = [0.9, 0.6, 0.2][i]
+    lead.x = [20.0, 22.0, 24.0, 26.0, 28.0, 30.0]
+    lead.y = [1.0] * 6   # left +, the frame is right +
+    lead.v = [5.0] * 6
+  md.meta.laneChangeState = "laneChangeStarting"
+  md.meta.laneChangeDirection = "right"
+  md.meta.disengagePredictions.brake3MetersPerSecondSquaredProbs = [0.31, 0.2]
+  lp = messaging.new_message("longitudinalPlan").longitudinalPlan
+  lp.longitudinalPlanSource = "e2e"
+  msgs["longitudinalPlan"] = lp
+  m = bev_udp.build_frame(msgs, 0.0, [], {}, None)["mdl"]
+  assert len(m["pv"]) == len(bev_udp.build_frame(msgs, 0.0, [], {}, None)["path"]) == 17
+  assert m["pv"][:3] == [10.0, 8.0, 6.0] and m["pv"][5] == 0.0
+  assert m["a"] == -1.25 and m["ss"] == 0 and m["src"] == 4 and m["conf"] == 1
+  assert m["lp"] == [0.9, 0.6, 0.2] and m["lt"][0] == [20.0, -1.0, 5.0] and len(m["lt"]) == 6
+  assert m["lc"] == 2 and m["ld"] == 1 and m["bp"] == 0.31 and m["big"] == 1 and m["et"] == 42.3
+
+
+def test_model_fields_without_plan_or_leads():
+  m = bev_udp.build_frame(_msgs(), 0.0, [], {}, None)["mdl"]
+  assert "src" not in m and "lt" not in m and m["lc"] == 0 and m["ld"] == 0
+
+
 def _camera_event(event_id, state, distance_m, kph):
   return {"source": "kovaNaviV2", "session": "s", "eventId": event_id, "sequence": 1, "observedMonoTime": 0, "state": state,
           "roadMatch": True, "verifiedSinglePoint": True, "distanceM": distance_m, "targetMps": kph / 3.6}

@@ -178,7 +178,8 @@ def _pts(line, step=2, n=33):
 
 
 def build_frame(msgs, t, side, stock=None, nav=None, gps=None):
-  """msgs: service name -> message (carState, selfdriveState, carControl, modelV2, radarState, radarTracks, deviceMotion).
+  """msgs: service name -> message (carState, selfdriveState, carControl, modelV2, radarState, radarTracks, deviceMotion,
+  longitudinalPlan).
   t: frame time [s]. side: rear radar objects. stock: {"laneT": [l, r], "leadK": [type, d], "pwr": kW, "pdl": %, "aux": W, "soc": %}
   from raw CAN (pwr/pdl/aux/soc go into ego).
   nav: dict from nav_fields(), or None. gps: list from gps_fields(), or None."""
@@ -229,6 +230,9 @@ def build_frame(msgs, t, side, stock=None, nav=None, gps=None):
     if xs and _f(_get(lead, "prob", 0.0)) > 0.3:
       vis.append([_r2(xs[0]), _r2(list(lead.y)[0]), _r2(list(lead.v)[0]), _r2(lead.prob)])
   f["vis"] = vis
+  mdl = model_fields(md, msgs.get("longitudinalPlan"))
+  if mdl:
+    f["mdl"] = mdl
   if stock:
     if stock.get("laneT") is not None:
       f["laneT"] = list(stock["laneT"])
@@ -250,6 +254,56 @@ def build_frame(msgs, t, side, stock=None, nav=None, gps=None):
   if gps:
     f["gps"] = gps
   return f
+
+
+PLAN_SOURCES = ("cruise", "lead0", "lead1", "lead2", "e2e")
+LANE_CHANGE_STATES = ("off", "preLaneChange", "laneChangeStarting", "laneChangeFinishing")
+
+
+def _enum_index(value, names):
+  name = str(value)
+  return names.index(name) if name in names else -1
+
+
+def model_fields(md, plan=None):
+  """What the driving model plans and sees beyond lines and the path, for the app's model view (display only).
+  The model has no traffic light or stop sign class: it stops for them by planning its speed down to zero, so the app
+  draws where the planned speed ends as the model's stop point. Keys (all optional):
+  pv planned speed [m/s] at the path points (same samples as "path"), a desired acceleration [m/s^2], ss should stop,
+  src longitudinal plan source (0 cruise, 1-3 lead0-2, 4 e2e, the model's own plan), conf model confidence (0 red,
+  1 yellow, 2 green), lp lead probabilities at 0/2/4 s, lt lead 0 s trajectory [[x, y right +, v], ...] at t 0..10 s,
+  lc lane change state (0 off .. 3 finishing), ld its direction (-1 left, 1 right), hb hard brake predicted,
+  bp brake 3 m/s^2 probability now, big big model, et model execution time [ms]."""
+  out = {}
+  vel = _get(md, "velocity")
+  vx = list(_get(vel, "x", []) or []) if vel is not None else []
+  if vx:
+    out["pv"] = [_r2(vx[i]) for i in range(0, min(len(vx), 33), 2)]
+  action = _get(md, "action")
+  if action is not None:
+    out["a"] = _r2(_get(action, "desiredAcceleration", 0.0))
+    out["ss"] = int(bool(_get(action, "shouldStop", False)))
+  if plan is not None:
+    out["src"] = _enum_index(_get(plan, "longitudinalPlanSource", ""), PLAN_SOURCES)
+  out["conf"] = _enum_index(_get(md, "confidence", ""), ("red", "yellow", "green"))
+  leads = list(_get(md, "leadsV3", []) or [])
+  if leads:
+    out["lp"] = [_r2(_get(lead, "prob", 0.0)) for lead in leads[:3]]
+    xs, ys, vs = (list(_get(leads[0], k, []) or []) for k in ("x", "y", "v"))
+    if _f(_get(leads[0], "prob", 0.0)) > 0.3 and xs:
+      out["lt"] = [[_r2(xs[i]), _r2(-_f(ys[i]) if i < len(ys) else 0.0), _r2(vs[i] if i < len(vs) else 0.0)] for i in range(len(xs))]
+  meta = _get(md, "meta")
+  if meta is not None:
+    out["lc"] = _enum_index(_get(meta, "laneChangeState", ""), LANE_CHANGE_STATES)
+    out["ld"] = {"left": -1, "right": 1}.get(str(_get(meta, "laneChangeDirection", "")), 0)
+    out["hb"] = int(bool(_get(meta, "hardBrakePredicted", False)))
+    dp = _get(meta, "disengagePredictions")
+    brake3 = list(_get(dp, "brake3MetersPerSecondSquaredProbs", []) or []) if dp is not None else []
+    if brake3:
+      out["bp"] = _r2(brake3[0])
+  out["big"] = int(bool(_get(md, "big", False)))
+  out["et"] = round(_f(_get(md, "modelExecutionTime", 0.0)) * 1000.0, 1)
+  return out
 
 
 def radar_tracks(radar_tracks):
@@ -543,7 +597,7 @@ class BevUdp:
 
 
 SERVICES = ("carState", "selfdriveState", "carControl", "modelV2", "radarState", "radarTracks", "kovaNavigation",
-            "kovaCameraEvents", "deviceMotion", "gpsLocationExternal", "gpsLocation")
+            "kovaCameraEvents", "deviceMotion", "gpsLocationExternal", "gpsLocation", "longitudinalPlan")
 
 
 def gps_fields(msgs, now_mono_ns, mono_times):
