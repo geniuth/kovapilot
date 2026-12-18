@@ -14,18 +14,19 @@
 KOVA: 칸별 가속 조금 올림(12/07 kova_accelup_1207) — 빈 길 올림 1.0/0.7/0.55/0.45(안내와 관계없이 같음), 3·4칸 크루즈 상한 1.6→1.1·1.3→0.9,
 출발 상한 2~4칸 2.0/1.6/1.3. 칸 순서·감속·회전 표·앞차 쉼은 그대로.
 """
-from contextlib import contextmanager
 import dataclasses
+from contextlib import contextmanager
 
 import pytest
 from opendbc.car.interfaces import ACCEL_MAX
 
-from openpilot.cereal import log
 import openpilot.kovapilot.config.personality_weights as pw
+import openpilot.selfdrive.controls.lib.longitudinal_planner as lp
+from openpilot.cereal import log
+from openpilot.kovapilot.config import upstream_v10
 from openpilot.kovapilot.longitudinal import free_accel as fa
 from openpilot.kovapilot.longitudinal.launch_profile import TurnReaction
 from openpilot.kovapilot.tests.test_free_road_raise import drive, kph
-import openpilot.selfdrive.controls.lib.longitudinal_planner as lp
 
 P = log.LongitudinalPersonality
 LEVELS = (P.aggressive, P.standard, P.relaxed, P.moreRelaxed)
@@ -37,6 +38,12 @@ CRUISE_BEFORE = {P.aggressive: (ACCEL_MAX, ACCEL_MAX), P.standard: (ACCEL_MAX, A
                  P.moreRelaxed: (1.1, 0.7)}
 LAUNCH = {P.aggressive: (None, 2.0), P.standard: (2.0, 2.0), P.relaxed: (1.3, 1.6), P.moreRelaxed: (0.8, 1.3)}  # (rise, cap)
 LAUNCH_CAP_BEFORE = {P.aggressive: 2.0, P.standard: 1.8, P.relaxed: 1.4, P.moreRelaxed: 1.1}
+
+
+@pytest.fixture(autouse=True)
+def legacy_acceleration(monkeypatch):
+  """Exercise the KOVA free-road policy independently of the runtime default."""
+  monkeypatch.setattr(upstream_v10, "ACCEL_BOOST", False)
 
 
 def key(table, level):

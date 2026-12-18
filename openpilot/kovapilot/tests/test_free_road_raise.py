@@ -13,10 +13,11 @@ import numpy as np
 import pytest
 from opendbc.car.structs import car
 
-from openpilot.cereal import log
-from openpilot.kovapilot.addon import longitudinal_planner as kova_lp  # kova_up10_1215 3부: the planner's KOVA blocks moved there
 import openpilot.cereal.messaging as messaging
+from openpilot.cereal import log
 from openpilot.common.realtime import DT_MDL
+from openpilot.kovapilot.addon import longitudinal_planner as kova_lp  # kova_up10_1215 3부: the planner's KOVA blocks moved there
+from openpilot.kovapilot.config import upstream_v10
 from openpilot.kovapilot.longitudinal import free_accel as fa
 from openpilot.kovapilot.tests.test_camera_runtime import planner_inputs
 from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner
@@ -25,6 +26,12 @@ from openpilot.selfdrive.modeld.constants import ModelConstants
 P = log.LongitudinalPersonality
 DT_NS = int(DT_MDL * 1e9)
 T_IDXS = list(ModelConstants.T_IDXS)
+
+
+@pytest.fixture(autouse=True)
+def legacy_acceleration(monkeypatch):
+  """Exercise the KOVA free-road policy independently of the runtime default."""
+  monkeypatch.setattr(upstream_v10, "ACCEL_BOOST", False)
 
 
 def kph(value):
@@ -437,9 +444,9 @@ def test_with_guidance_bit_for_bit_as_before(monkeypatch):
 
 
 def test_signal_and_crossroad_distances_are_recorded_but_do_not_change_the_raise():
+  import openpilot.kovapilot.addon.plannerd as kova_plannerd  # kova_up10_1215 3부: the moved body too
   import openpilot.selfdrive.controls.lib.longitudinal_planner as lpm
   import openpilot.selfdrive.controls.plannerd as plannerd
-  import openpilot.kovapilot.addon.plannerd as kova_plannerd  # kova_up10_1215 3부: the moved body too
   for module in (fa, lpm, kova_lp, plannerd, kova_plannerd):
     source = inspect.getsource(module)
     assert "trafficSignalDistanceM" not in source and "crossroadDistanceM" not in source

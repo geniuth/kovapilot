@@ -311,7 +311,8 @@ class PlannerAddon:
                            standstill=sm['carState'].standstill)
     # KOVA kova_tesladecelimpl_1211 (janpoo 12/11 09:13:08 '2.A'): the free road raise (the acceleration side) stays off on Tesla.
     # KOVA: 빈 길 가속(가속 쪽)은 테슬라 0 그대로.
-    a_e2e_raised = self.free_raise.update(enabled=caps_enabled and not self.kova_stock_plan, reasons=reasons, a_e2e=output_a_target_e2e, v_ego=v_ego,
+    raise_enabled = caps_enabled and not self.kova_stock_plan and not upstream_v10.ACCEL_BOOST
+    a_e2e_raised = self.free_raise.update(enabled=raise_enabled, reasons=reasons, a_e2e=output_a_target_e2e, v_ego=v_ego,
                                           v_cruise=v_cruise, personality=personality, nav_known=nav_known)
     if a_e2e_raised != output_a_target_e2e:
       candidates[2] = (a_e2e_raised, LongitudinalPlanSource.e2e, output_should_stop_e2e)

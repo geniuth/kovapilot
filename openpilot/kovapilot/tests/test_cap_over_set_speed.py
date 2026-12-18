@@ -21,11 +21,13 @@ import numpy as np
 import pytest
 from opendbc.car.structs import car
 
+import openpilot.kovapilot.addon.longitudinal_planner as lp  # kova_up10_1215 3부: the planner's KOVA blocks moved there
 from openpilot.cereal import log
 from openpilot.common.realtime import DT_MDL
 from openpilot.kovapilot.bridges import camera_shadow
 from openpilot.kovapilot.bridges.camera_runtime import ROAD_LIMIT_KIND, ROAD_LIMIT_SOURCE, CameraRuntime
 from openpilot.kovapilot.bridges.camera_shadow import CameraShadow
+from openpilot.kovapilot.config import upstream_v10
 from openpilot.kovapilot.navigation.camera_input import CameraInput
 from openpilot.kovapilot.navigation.camera_profile import STOCK_NAVI_DECEL_MPS2
 from openpilot.kovapilot.navigation.navcamd import NavCamera, camera_message
@@ -34,9 +36,14 @@ from openpilot.kovapilot.tests.test_camera_recovery_set_speed import FRAME_NS, P
 from openpilot.kovapilot.tests.test_camera_runtime import planner_inputs
 from openpilot.kovapilot.tests.test_free_road_raise import set_model
 from openpilot.kovapilot.tests.test_nav_speed_limit_group import can_event, hda_info
-import openpilot.kovapilot.addon.longitudinal_planner as lp  # kova_up10_1215 3부: the planner's KOVA blocks moved there
-from openpilot.selfdrive.controls.lib.longitudinal_planner import (A_CRUISE_MIN, A_SPEED_CAP_MIN, CRUISE_ACCEL_RESPONSE_TIME,
-                                                                   J_CRUISE_BP, J_CRUISE_VALS, LongitudinalPlanner)
+from openpilot.selfdrive.controls.lib.longitudinal_planner import (
+  A_CRUISE_MIN,
+  A_SPEED_CAP_MIN,
+  CRUISE_ACCEL_RESPONSE_TIME,
+  J_CRUISE_BP,
+  J_CRUISE_VALS,
+  LongitudinalPlanner,
+)
 
 SEC = 1_000_000_000
 DT_NS = int(DT_MDL * 1e9)
@@ -55,6 +62,12 @@ class Row:
   source: str | None
   a_cap: float | None
   cruise: float
+
+
+@pytest.fixture(autouse=True)
+def legacy_acceleration(monkeypatch):
+  """Exercise the KOVA free-road policy independently of the runtime default."""
+  monkeypatch.setattr(upstream_v10, "ACCEL_BOOST", False)
 
 
 def road_limit_runtime():

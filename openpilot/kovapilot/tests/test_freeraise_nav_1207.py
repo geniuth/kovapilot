@@ -18,6 +18,7 @@ from opendbc.car.structs import car
 
 from openpilot.cereal import log
 from openpilot.common.realtime import DT_MDL
+from openpilot.kovapilot.config import upstream_v10
 from openpilot.kovapilot.longitudinal import free_accel as fa
 from openpilot.kovapilot.tests.test_camera_runtime import planner_inputs
 from openpilot.kovapilot.tests.test_free_road_raise import DT_NS, drive, first_raise, kph, nav_message, set_model
@@ -34,6 +35,12 @@ GUIDANCE = {
   "back": lambda t: t >= 6.0,  # back while raising
   "changing": lambda t: int(t / 1.5) % 2 == 0,  # gone and back every 1.5 s
 }
+
+
+@pytest.fixture(autouse=True)
+def legacy_acceleration(monkeypatch):
+  """Exercise the KOVA free-road policy independently of the runtime default."""
+  monkeypatch.setattr(upstream_v10, "ACCEL_BOOST", False)
 
 
 @pytest.mark.parametrize("level", LEVELS)

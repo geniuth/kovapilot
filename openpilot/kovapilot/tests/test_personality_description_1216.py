@@ -18,9 +18,9 @@ import pathlib
 from openpilot.cereal import log
 from openpilot.kovapilot.config import personality_weights as pw
 from openpilot.kovapilot.config import upstream_v10
-from openpilot.kovapilot.longitudinal import free_accel
 from openpilot.kovapilot.tests.test_clock_view import app  # noqa: F401 (the fixture)
 from openpilot.kovapilot.tests.test_section_fix_1214 import headless
+from openpilot.selfdrive.controls.lib.accel_boost import get_accel_boost
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import get_T_FOLLOW
 from openpilot.selfdrive.ui.layouts.settings import toggles
 from openpilot.system.ui.lib.multilang import TRANSLATIONS_DIR, load_translations, multilang, tr
@@ -98,11 +98,9 @@ def test_what_the_text_says_is_what_the_levels_do():
   # 'closer' < standard < 'farther back' < 'farthest back': the following time (1.25 / 1.45 / 1.75 / 2.0 s)
   gaps = [get_T_FOLLOW(level) for level in LEVELS]
   assert gaps == sorted(gaps) and len(set(gaps)) == 4
-  assert not upstream_v10.GAP_RELAXED_145 and not upstream_v10.ACCEL_BOOST  # comma's 'same distance as Standard' and AccelBoost off
-  # 'firmer gas' > standard > 'gentler' > 'the gentlest': the clear road raise (1.0 / 0.7 / 0.55 / 0.45 m/s^2), the cruise
-  # acceleration cap at 100 km/h (2.0 / 2.0 / 1.1 / 0.9) and the launch cap (2.0 / 2.0 / 1.6 / 1.3)
-  raises = [free_accel.raise_accel(level) for level in LEVELS]
-  assert raises == sorted(raises, reverse=True) and len(set(raises)) == 4
+  assert not upstream_v10.GAP_RELAXED_145 and upstream_v10.ACCEL_BOOST
+  assert [get_accel_boost(level) for level in LEVELS] == [(0.3, 0.2), (0.15, 0.1), (0.0, 0.0), (0.0, 0.0)]
+  # Cruise and launch acceleration limits still distinguish the more relaxed profiles.
   caps = [pw.cruise_accel_limits(level, 100 * KPH)[1] for level in LEVELS]
   launch = [pw.LAUNCH_PROFILE[level].accel_cap for level in LEVELS]
   assert caps[0] >= caps[1] > caps[2] > caps[3] and launch[0] >= launch[1] > launch[2] > launch[3]

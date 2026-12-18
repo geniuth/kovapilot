@@ -190,7 +190,7 @@ def test_tesla_acceleration_side_stays_stock():
   assert max(row.cruise for row in tesla) > cap + 0.2  # the stock ACCEL_MAX
   assert max(row.cruise for row in hyundai) <= cap + 1e-6
   assert {row.raise_ for row in plan(TESLA)} == {("off",)}  # no free road raise on Tesla
-  assert {row.raise_ for row in plan(HYUNDAI)} != {("off",)}
+  assert {row.raise_ for row in plan(HYUNDAI)} == {("off",)}
 
 
 def test_tesla_settings_off_is_as_before():

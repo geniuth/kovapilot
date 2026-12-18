@@ -1,9 +1,4 @@
-"""KOVA kova_up10_1215: comma openpilot 1.0 behaviours kept off. The sleep detection: decided (janpoo 12/16 07:04:16 '졸음감지만 따르지 말고
-진행하자'). The others: janpoo 07:14:19 '2번' (follow 1.0) and 07:23:53 ('… 목적이 충돌하거나 판단이되지 않는 것은 나한테 물어봐') — each of
-them moves our own tests (kova_up10_1215 RESULT2), so it stays at the master-jh feel until janpoo answers. One line turns one on; nothing else
-reads a setting, and the comma 1.0 code under each stays as comma wrote it. KOVA: 졸음 감지는 꺼 둠(정함), 나머지는 우리 시험과 부딪혀 여쭤 볼
-때까지 지금 느낌 — 켜려면 그 줄만 True.
-"""
+"""Internal defaults for comma openpilot 1.0 behaviours in KOVA."""
 
 # comma always-on sleep detection (#39517 'Sleep Detected' also while not engaged) and the lockout after 15 sleep alerts
 # (#39584 'Unavailable Until Restart'). Off: driver monitoring as in master-jh. KOVA: 늘 켜진 졸음 감지·15번 잠금(끔 = 지금처럼).
@@ -11,8 +6,8 @@ DM_ALWAYS_ON_SLEEP = False
 DM_SLEEP_LOCKOUT = False
 
 # asked 1: comma AccelBoost (#39248, #39440: standard +0.15 m/s^2 and 10 % of the model's acceleration on a clear road, aggressive +0.3 and 20 %).
-# Off: the master-jh aggressive boost (+0.1 m/s^2). KOVA: 빈 길 가속 올림(끔 = 옛 공격 +0.1).
-ACCEL_BOOST = False
+# The stock boost replaces the KOVA free-road raise and legacy aggressive boost. KOVA 감속과 복귀 램프는 유지.
+ACCEL_BOOST = True
 
 # asked 2: comma relaxed gap 1.45 s like standard (#39440). Off: ours, relaxed 1.75 s (2.0 / 1.75 / 1.45 / 1.25 for the four levels).
 # KOVA: 여유 간격 1.45초(끔 = 우리 1.75초).

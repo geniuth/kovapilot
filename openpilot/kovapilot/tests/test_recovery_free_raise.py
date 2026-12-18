@@ -18,6 +18,7 @@ from opendbc.car.structs import car
 from openpilot.cereal import log
 from openpilot.common.realtime import DT_MDL
 from openpilot.kovapilot.bridges.camera_runtime import BUMP_KIND, CAMERA_KIND, CameraRuntime
+from openpilot.kovapilot.config import upstream_v10
 from openpilot.kovapilot.longitudinal import free_accel as fa
 from openpilot.kovapilot.navigation.camera_profile import RECOVERY_ACCEL_MPS2, speed_ramp
 from openpilot.kovapilot.navigation.navcamd import NavCamera, camera_message
@@ -41,6 +42,12 @@ class Row:
   recovery: bool
   raise_state: int
   reasons: tuple
+
+
+@pytest.fixture(autouse=True)
+def legacy_acceleration(monkeypatch):
+  """Exercise the KOVA free-road policy independently of the runtime default."""
+  monkeypatch.setattr(upstream_v10, "ACCEL_BOOST", False)
 
 
 @contextmanager
