@@ -112,6 +112,20 @@ def test_a_path_far_off_the_lane_on_a_straight_is_still_taken_for_bad_lines():
   assert settle(Centering(), sample(70. / 3.6, straight(-0.8, 0.)), 3.) == 0.
 
 
+@pytest.mark.parametrize(("speed_kph", "car_offset", "path_offset", "active"), [
+  (30.0, 0.90, 0.45, True),
+  (29.9, 0.90, 0.45, False),
+  (70.0, 1.01, 0.45, False),
+  (70.0, 0.90, 0.61, False),
+])
+def test_car_offset_gate_does_not_widen_the_path_gate(speed_kph, car_offset, path_offset, active):
+  lines = straight(-car_offset, path_offset - car_offset)
+  controller = Centering()
+  settle(controller, sample(speed_kph / 3.6, lines), 3.0)
+  assert (abs(controller.accel) > 0.) == active
+  assert abs(controller.accel) <= ACCEL_MAX
+
+
 def test_a_centred_path_and_car_get_nothing():
   assert settle(Centering(), sample(70. / 3.6, straight(0., 0.)), 3.) == 0.
 

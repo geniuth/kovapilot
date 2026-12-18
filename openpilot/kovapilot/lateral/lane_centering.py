@@ -92,7 +92,8 @@ RAMP_OUT_S = 0.5
 LINE_PROB_MIN = 0.5
 WIDTH_MIN = 2.6
 WIDTH_MAX = 4.3
-CAR_OFFSET_MAX = 0.8
+CAR_OFFSET_MAX = 1.0
+LOW_CAR_OFFSET_MAX = 0.8
 PATH_OFFSET_MAX = 0.6
 PATH_OFFSET_MAX_CURVE = 0.9
 CURVE_CAP_GAIN = 0.15  # m/s^2 of cap per m/s^2 of the road's lateral acceleration
@@ -483,10 +484,10 @@ def geometry_low(sample: Sample, shift: float):
   curve = min(curve_accel(sample) / CURVE_FULL, 1.)
   if sure:
     path_max = PATH_OFFSET_MAX + (PATH_OFFSET_MAX_CONFIDENT - PATH_OFFSET_MAX) * curve
-    car_max = CAR_OFFSET_MAX + (CAR_OFFSET_MAX_CONFIDENT - CAR_OFFSET_MAX) * curve
+    car_max = LOW_CAR_OFFSET_MAX + (CAR_OFFSET_MAX_CONFIDENT - LOW_CAR_OFFSET_MAX) * curve
   else:
     path_max = PATH_OFFSET_MAX + (PATH_OFFSET_MAX_CURVE - PATH_OFFSET_MAX) * curve
-    car_max = CAR_OFFSET_MAX
+    car_max = LOW_CAR_OFFSET_MAX
   ok = (abs(sample.model_curvature) <= curvature_max and WIDTH_MIN <= width <= WIDTH_MAX and abs(car) <= car_max and
         abs(path_shifted) <= path_max)
   return car, path_shifted, width, ok, (point - far[0])

@@ -541,3 +541,11 @@ def test_a_nan_curvature_or_too_few_lines_give_0():
   for _ in range(5 * SECOND):
     modeld_step(lcn, model_msg(k=K))
   assert modeld_step(lcn, model_msg(lines=2)) == 0.  # without the ego lines: 0 in that frame (as the correction above)
+
+
+
+def test_low_speed_car_offset_gate_stays_at_previous_limit():
+  controller, _ = low(s=(0.20, 0.20, 0.20))
+  outputs = run(controller, lane(car=0.90, path=-0.45, kph=20.0), 12.0)
+  assert all(out == 0.0 for out in outputs)
+  assert controller.learner.s == [0.20, 0.20, 0.20]
